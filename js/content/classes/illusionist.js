@@ -28,14 +28,14 @@ export const job = {
         },
         {
             key: 'evasion', name: 'Evasion',
-            desc: 'Keep allies from being hit at all: Blur makes one hard to hit and Vanish hides one from enemies for 2 turns. Mirage Step and Displacement keep you out of reach too.',
+            desc: 'Keep allies from being hit at all: Blur makes one hard to hit and Vanish veils one so the next attack on them misses. Mirage Step and Displacement keep you out of reach too.',
             steps: ['blur', 'mirage_step', 'vanish', 'blur+', 'displacement', 'vanish+', 'blur+', 'vanish+'],
         },
     ],
     spriteKey: 'mirror_shade',
     char: 'I', color: '#e0a0ff',
     schools: ['illusion'],
-    desc: 'A mage who bends what enemies see. The Illusionist wins by misdirection: copies that enemies would rather strike, allies blurred or hidden from view, and phantasms only the target can see. Fast and slippery, but frail.',
+    desc: 'A mage who bends what enemies see. The Illusionist wins by misdirection: copies that enemies would rather strike, allies blurred or veiled from view, and phantasms only the target can see. Fast and slippery, but frail.',
     allowedEquipment: { armor: ['cloth'], helmet: ['cloth'], weapon: ['magic'], tool: ['implement'] },
     role: 'Evasive trickster',
     unlock: { type: 'renown', order: 6 },
@@ -68,8 +68,8 @@ export const abilities = {
     vanish: {
         name: 'Vanish', type: 'magic', range: 3, aoe: 0, mpCost: 14, actionCost: 42,
         targetType: 'ally', basePower: 0, element: 'illusion', animType: 'cast',
-        projectileColor: '#9988cc', chargeTime: 0, applyStatus: 'hidden', statusDuration: 2,
-        desc: 'Hides an ally from enemy eyes. Enemies can\'t target them until they act or {duration} turns pass.',
+        projectileColor: '#9988cc', chargeTime: 0, applyStatus: 'slipped', statusDuration: 2,
+        desc: 'Veils an ally from enemy eyes. The next attack against them misses, if it comes within {turns}.',
     },
 
     displacement: {

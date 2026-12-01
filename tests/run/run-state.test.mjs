@@ -176,7 +176,7 @@ test('a run saved before act 4 existed still ends after its third act', () => {
     assert.equal(run.status, 'won');
 });
 
-test('rest trains everyone or enchants one item; only one per visit, and it tends wounds', () => {
+test('rest trains everyone or transmutes one item; only one per visit, and it tends wounds', () => {
     const run = newRun();
     const [a, b] = run.party;
     a.hp = 10;
@@ -187,12 +187,13 @@ test('rest trains everyone or enchants one item; only one per visit, and it tend
     assert.equal(a.hp, null, 'wounds tended');
     const weapon = b.appearance.weaponKey;
     assert.ok(weapon, 'members start armed');
-    assert.ok(!run.enchant({ member: b.name, field: 'weaponKey' }), 'already rested');
+    assert.ok(!run.transmuteOffer({ member: b.name, field: 'weaponKey' }), 'already rested');
     run.leaveNode();
 
     enter(run, 'rest');
-    assert.ok(run.enchant({ member: b.name, field: 'weaponKey' }));
-    assert.equal(b.appearance.weaponKey, `${weapon}+1`, 'enchanting levels the item');
+    const offer = run.transmuteOffer({ member: b.name, field: 'weaponKey' });
+    assert.ok(run.transmute(offer.choices[0]));
+    assert.equal(b.appearance.weaponKey, offer.choices[0], 'transmuting swaps the item');
     assert.ok(!run.train(), 'one or the other');
     run.leaveNode();
 

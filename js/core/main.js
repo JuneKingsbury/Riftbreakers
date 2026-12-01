@@ -7,7 +7,6 @@ import { wireCloudPanel } from '../ui/cloud-panel.js';
 import { mountStartBackdrop } from '../ui/start-backdrop.js';
 import { BACKDROPS, DEFAULT_BACKDROP } from '../run/data/backdrops.js';
 import { loadProfile, hasUnlock } from '../run/profile.js';
-import { renderSkillPlanEditor } from '../ui/skill-plan-panel.js';
 import { runSplash } from '../ui/splash.js';
 import { PERF_DEFAULTS, refreshPerfSettings } from './perf-settings.js';
 
@@ -201,8 +200,6 @@ document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('[data-start-tab-btn]').forEach(btn => {
         btn.addEventListener('click', () => {
             const tab = btn.getAttribute('data-start-tab-btn');
-            // Rendered on opening, so plans changed during a run show up.
-            if (tab === 'skillplans') renderSkillPlanEditor(document.getElementById('skill-plan-editor'));
             document.querySelectorAll('[data-start-tab-btn]').forEach(b => {
                 b.style.background = b === btn ? '#2a2a4e' : '#16162a';
                 b.style.color      = b === btn ? '#ffcc00' : '#999';

@@ -1,7 +1,7 @@
 import { STATES } from './battle.js';
 import { placeTipAt } from '../ui/tip-place.js';
 import { ABILITIES, passivesOf } from './abilities.js';
-import { mountBreakdown } from './battle-breakdown.js';
+import { mountBreakdown, keyMomentsHtml } from './battle-breakdown.js';
 import { statusBadges, wardColors, HP_BAR_COLORS } from './fx-presets.js';
 import { ENGINE_STATES, STATS } from '../content/vocab.js';
 
@@ -12,7 +12,6 @@ function esc(text) {
 
 // Hover tips for the stat labels in the sidebar and inspect panel.
 const STAT_TIPS = Object.fromEntries(Object.entries(STATS).map(([k, st]) => [k, esc(`${st.short}\n${st.desc}`)]));
-const FACING_TIP = esc('Facing\nThe direction this unit is facing. Its EVA works fully against attacks from the front, half as well from the sides, and not at all from behind.');
 
 // A unit's statuses and stat changes as colored chips (the same badges as its map tag).
 function statusChips(unit, marginTop) {
@@ -557,8 +556,7 @@ export class BattleUI {
                     <span data-tip="${STAT_TIPS.spd}" style="color:#888;cursor:help;">SPD</span><span>${u.spd}</span>
                     <span data-tip="${STAT_TIPS.move}" style="color:#888;cursor:help;">Move</span><span>${u.move}</span>
                     <span data-tip="${STAT_TIPS.eva}" style="color:#888;cursor:help;">EVA</span><span>${u.eva || 0}</span>
-                    <span data-tip="${STAT_TIPS.crit}" style="color:#888;cursor:help;">CRIT</span><span>${u.crit ?? 5}%</span>
-                    <span data-tip="${FACING_TIP}" style="color:#888;cursor:help;">Facing</span><span>${u.facing || 'south'}</span>
+                    <span data-tip="${STAT_TIPS.crit}" style="color:#888;cursor:help;">CRIT</span><span>${u.crit ?? 0}%</span>
                 </div>
                 ${statusChips(u, 5)}
             </div>`;
@@ -794,6 +792,7 @@ export class BattleUI {
             <div style="color:#aaa;font-size:13px;">${!won ? 'Your party has fallen. The run is over.' : rewards?.final ? 'The final rift is sealed.' : 'All enemies defeated.'}</div>
             ${won ? '' : defeatTipsHtml(battle)}
             ${rewardHtml}
+            ${battle.stats ? keyMomentsHtml(battle.stats) : ''}
             <div id="tac-breakdown"></div>
             ${this._battleLogHtml(battle)}
             <button id="tac-return-btn" style="margin-top:12px;padding:10px 28px;background:#1a1a30;border:1px solid #557;color:#ccc;font-family:inherit;font-size:14px;cursor:pointer;border-radius:4px;pointer-events:auto;">

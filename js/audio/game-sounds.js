@@ -37,9 +37,9 @@ export const TITLE_MUSIC = ['menu_theme'];
 export const VICTORY_MUSIC = ['credits'];
 
 // Statuses that protect rather than empower.
-const WARDS = new Set(['protect', 'shell', 'reflect', 'slipped']);
+const WARDS = new Set(['protect', 'reflect', 'slipped']);
 // Afflictions that take a unit out of the fight or turn it against its side.
-const CONTROL = new Set(['stun', 'sleep', 'charm', 'berserk', 'frog', 'doom']);
+const CONTROL = new Set(['stun', 'sleep', 'charm', 'doom']);
 
 /** The sound for using an ability, as its animation starts, or null. */
 export function abilitySound(abilityKey) {

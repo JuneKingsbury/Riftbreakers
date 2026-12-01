@@ -15,8 +15,8 @@ How to add content: [README.md](README.md).
 | `mdf` | MDF | yes | yes | yes | Magic defense. |
 | `spd` | SPD | yes | yes |  | Speed: how fast the unit's turn gauge (CT) fills. |
 | `move` | Move | yes | yes |  | Tiles the unit can move in a turn. |
-| `eva` | EVA | yes | yes | yes | Evasion: the chance, in percent, to dodge physical attacks (modified by facing). |
-| `crit` | CRIT | yes | yes | yes | Critical hit chance in percent, on top of the base 5%. Only gear raises it. |
+| `eva` | EVA | yes | yes | yes | Evasion: the chance, in percent, to dodge physical attacks. |
+| `crit` | CRIT | yes | yes | yes | Critical hit chance in percent. Units start with none: only gear and skills give it. |
 | `mpRegen` | MP/turn | yes |  |  | MP recovered at the start of each of the unit's turns: 3, plus gear. Units without MP recover none. |
 
 `statMods` covers relics, event rewards (`memberStatMods`), enemy roster entries and summons (`summonMods`).
@@ -32,20 +32,16 @@ Any of these can be inflicted (`applyStatus`, `attackProc`, `attackerStatus`, `o
 | `silence` | Silence | harmful | Cannot use magic skills or magic reactions. | Mute, Spellbreaker |
 | `sleep` | Sleep | harmful | Skips turns and cannot react. Any damage wakes the unit. | Dream Veil, Mass Sleep |
 | `stun` | Stun | harmful | Loses its next turn and cannot react. | Calcify, Force Pulse, Holy Bind, Holy Chains, Haunting, Fate Seal, Savage Howl, Bulwark Bash, Shield Bash, Charge |
-| `berserk` | Berserk | harmful | Can only attack the nearest enemy. | Primal Rage |
 | `charm` | Charm | harmful | Fights for the other side and cannot react. | Bewilder, Bind Will |
-| `frog` | Frog | harmful | Turned into a frog: ATK and MAT drop by 60% and DEF by 50%. | Hexform |
-| `enfeebled` | Enfeeble | harmful | ATK is lowered by 5. | Enfeeble |
+| `enfeebled` | Weaken | harmful | ATK and MAT are lowered by 25%. | Enfeeble, Hexform |
 | `doom` | Doom | harmful | Falls when the countdown runs out, unless cured first. A boss loses a quarter of its max HP instead. | Death Sentence |
 | `taunted` | Taunt | harmful | Must attack the unit that taunted it if it can. | Taunt, Challenge |
 | `haste` | Haste | helpful | The turn gauge fills 50% faster. | Swift Grace, Quicksilver |
-| `protect` | Protect | helpful | Takes 25% less physical damage. | Stone Aegis, Bulwark, Bone Ward, Shield Wall |
-| `shell` | Shell | helpful | Takes 25% less magic damage. | Arcane Veil, Ward Circle |
+| `protect` | Protect | helpful | Takes 20% less damage of every kind. | Stone Aegis, Bulwark, Ward Circle, Bone Ward, Shield Wall |
 | `regen` | Regen | helpful | Heals about 8% of max HP at the start of each turn. | Renewing Light, Stimulant |
 | `reflect` | Reflect | helpful | Enemy spells bounce back at their caster (unless the spell ignores Reflect). | Mirror Ward |
-| `reraise` | Reraise | helpful | The first knockout leaves the unit standing at 1 HP instead. | Soul Tether, Last Rites |
-| `slipped` | Slipped | helpful | The next physical attack against the unit misses. | Temporal Slip, Smoke Bomb |
-| `hidden` | Hidden | helpful | Enemies cannot see or target the unit until it acts. | Vanish |
+| `reraise` | Undying | helpful | The first knockout leaves the unit standing at 1 HP instead. | Soul Tether, Last Rites |
+| `slipped` | Veiled | helpful | The next attack against the unit misses, physical or magic. | Arcane Veil, Temporal Slip, Vanish, Smoke Bomb |
 
 ### Engine states
 
@@ -207,7 +203,6 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `pinning_shot` | Pinning Shot | action | classes/runebow.js |  |
 | `plague_flask` | Plague Flask | action | classes/plaguewright.js |  |
 | `pounce` | Pounce | action | enemies/beasts.js |  |
-| `primal_rage` | Primal Rage | action | abilities/unused.js |  |
 | `purify` | Purify | action | items/abilities.js | Staff of Regrowth, Warden's Censer |
 | `quicksilver` | Quicksilver | action | classes/alchemist.js |  |
 | `radiant_heal` | Radiant Heal | action | classes/sanctifier.js |  |
@@ -366,6 +361,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `rune_edge` | Rune Edge | support | classes/spellblade.js | World Piercer |
 | `seismic_power` | Seismic Power | support | classes/earthshaker.js |  |
 | `enemy_slippery` | Slippery | support | enemies/realm.js |  |
+| `relic_smelling_salts` | Smelling Salts | support | relics.js |  |
 | `soul_harvest` | Soul Harvest | support | classes/gravecaller.js |  |
 | `spell_pierce` | Spell Pierce | support | classes/riftcaller.js |  |
 | `spirit_pact` | Spirit Pact | support | classes/spiritbinder.js |  |
@@ -417,13 +413,15 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `buffs[].duration` | number | Turns it lasts. |
 | `floatText` | string | Floating text shown when a buff-only ability lands. |
 | `drainFrac` | number | The user heals this fraction of the damage dealt. |
-| `bonusVsStatus` | { poison, slow, silence, sleep, stun, berserk, charm, frog, enfeebled, doom, taunted, haste, protect, shell, regen, reflect, reraise, slipped, hidden } → number | Damage multiplier against targets with a status, e.g. { sleep: 1.5 }. |
+| `bonusVsStatus` | { poison, slow, silence, sleep, stun, charm, enfeebled, doom, taunted, haste, protect, regen, reflect, reraise, slipped } → number | Damage multiplier against targets with a status, e.g. { sleep: 1.5 }. |
 | `ignoreEvasion` | bool | Cannot be dodged (a true strike). |
 | `noEvade` | bool | Cannot be dodged (an order, not an attack). |
 | `ignoreReflect` | bool | Magic that Reflect does not bounce. |
 | `ctGain` | number | Adds this much to the target's turn gauge (negative: delays it). |
 | `selfCtGain` | number | Adds this much to the user's own turn gauge after use. |
 | `swapPlaces` | bool | The user and the target trade places. |
+| `shove` | number | Tiles a damaging hit shoves the target (negative: pulls it closer). Into a pit, it falls out of the battle; into a wall, it takes extra damage (forced-move.js). |
+| `shoveFrom` | `user` / `center` | Shove away from the user (default) or from the centre of the area. |
 | `terrainEffect` | { setType, raise, affectTiles } | Reshapes the tiles in the area. |
 | `terrainEffect.setType` | material key | Material the tiles become. |
 | `terrainEffect.raise` | number | Blocks stacked on top. |
@@ -447,7 +445,7 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `counterWith` | ability key | Ability used against the attacker (needs MP and range). |
 | `counterReach` | number | Range for counterWith, when it differs from the ability's own. |
 | `selfCast` | ability key | Ability cast on the owner (needs MP). |
-| `selfStatus` | `poison` / `slow` / `silence` / `sleep` / `stun` / `berserk` / `charm` / `frog` / `enfeebled` / `doom` / `taunted` / `haste` / `protect` / `shell` / `regen` / `reflect` / `reraise` / `slipped` / `hidden` / `defend` | Status applied to the owner. |
+| `selfStatus` | `poison` / `slow` / `silence` / `sleep` / `stun` / `charm` / `enfeebled` / `doom` / `taunted` / `haste` / `protect` / `regen` / `reflect` / `reraise` / `slipped` / `defend` | Status applied to the owner. |
 | `selfBuff` | { stat, value, duration } | A timed stat change. |
 | `selfBuff.stat` * | `atk` / `def` / `mat` / `mdf` / `eva` / `crit` | The stat changed. |
 | `selfBuff.value` * | number | Amount (negative: a debuff). |
@@ -493,10 +491,14 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `attackProc.chance` | number | 0-1 chance. |
 | `statusImmune` | list of status key | Statuses that cannot be inflicted on you. |
 | `statusDurationBonus` | number | Extra turns on statuses you inflict. |
-| `surviveLethal` | bool | Once per battle, a killing blow leaves you at 1 HP. |
+| `shoveImmune` | bool | Shoves and pulls never move you. |
+| `noFallDamage` | bool | Long drops from a shove don't hurt you. |
+| `attackShove` | number | Your single-target melee physical hits shove the target this many tiles. |
+| `surviveLethal` | bool | Starts every battle with Undying: the first killing blow leaves you at 1 HP. |
 | `chargeMult` | number | Charge time multiplier. |
 | `xpMult` | number | XP multiplier after a won battle. |
 | `turnRegenHp` | number | HP healed at the start of each turn. |
+| `deathTimerBonus` | number | Extra turns you can be revived in once knocked out (normally 3). |
 | `turnAlliesBuff` | list of { stat, value, duration } | Buffs for the owner and adjacent allies at the start of each of the owner's turns. |
 | `turnAlliesBuff[].stat` * | `atk` / `def` / `mat` / `mdf` / `eva` / `crit` | The stat changed. |
 | `turnAlliesBuff[].value` * | number | Amount (negative: a debuff). |
@@ -574,7 +576,7 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `ai.healer` | bool | Heals early (allies below 60% HP rather than 40%). |
 | `abilities` | list of ability key | Enemies: the fixed ability list it fights with. |
 | `passives` | list of ability key | Enemies: reaction, support or movement abilities it always has. |
-| `battleStart` | list of { status, duration, chance } | Enemies: statuses it starts every battle with (only ones without side effects, e.g. reflect, protect, shell, regen). |
+| `battleStart` | list of { status, duration, chance } | Enemies: statuses it starts every battle with (only ones without side effects, e.g. reflect, protect, regen). |
 | `battleStart[].status` * | status key | The status. |
 | `battleStart[].duration` | number | Turns it lasts. |
 | `battleStart[].chance` | number | 0-1 chance. |
@@ -623,7 +625,7 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `shopDiscount` | number | Fraction off shop prices (negative: dearer). |
 | `extraItemChoice` | bool | Battle rewards offer one more item to choose from. |
 | `passives` | list of ability key | Reaction, support or movement abilities every member has on top of their own. |
-| `triggers` | list of { on, pct, once, status, healPct, mp, buffs, text } | Battle triggers every member has (each fires for that member). |
+| `triggers` | list of { on, pct, once, status, healPct, mp, ct, buffs, text } | Battle triggers every member has (each fires for that member). |
 | `triggers[].on` * | `allyDown` / `enemyDown` / `kill` / `hpBelow` | What sets it off (TRIGGER_EVENTS). |
 | `triggers[].pct` | number | For hpBelow: the HP threshold, 0-1. |
 | `triggers[].once` | bool | At most once per battle (hpBelow always is). |
@@ -633,11 +635,14 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `triggers[].status.chance` | number | 0-1 chance. |
 | `triggers[].healPct` | number | Heals the holder this fraction of its max HP. |
 | `triggers[].mp` | number | MP restored to the holder. |
+| `triggers[].ct` | number | CT (turn gauge) the holder gains, up to full. |
 | `triggers[].buffs` | list of { stat, value, duration } | Buffs for the holder, refreshed rather than stacked. |
 | `triggers[].buffs[].stat` * | `atk` / `def` / `mat` / `mdf` / `eva` / `crit` | The stat changed. |
 | `triggers[].buffs[].value` * | number | Amount (negative: a debuff). |
 | `triggers[].buffs[].duration` | number | Turns it lasts. |
 | `triggers[].text` | string | Floating text when it fires (default: the relic's name). |
+| `transmuteBonus` | bool | Transmute offers four items, up to two rarities better. |
+| `retired` | bool | No longer found. Kept so runs that already hold it keep working. |
 | `acts` | list of `1` / `2` / `3` / `4` | Acts it can be found in. Default: all. |
 | `realms` | list of realm key | Realms it can be found in. Default: all. |
 
@@ -886,14 +891,18 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | Scholar's Tome | uncommon | The party earns 25% more XP from battles. |
 | Featherweight Charm | uncommon | Every member has +5 EVA. |
 | Bulwark Sigil | uncommon | Every member starts each battle with Protect for 3 turns. |
-| Silver Veil | uncommon | Every member starts each battle with Shell for 3 turns. |
+| Silver Veil | uncommon | Every member starts each battle with Protect for 3 turns. |
 | Verdant Charm | uncommon | Every member starts each battle with Regen for 3 turns. |
 | Trophy Belt | uncommon | Battle rewards offer one more item to choose from. |
 | Swift Boots | rare | Every member has +1 Move. |
 | War Banner | rare | Every member starts each battle with Haste for 2 turns. |
-| Phoenix Feather | rare | Every member starts each battle with Reraise: the first knockout leaves them at 1 HP. |
+| Phoenix Feather | rare | Every member starts each battle Undying: the first knockout leaves them at 1 HP. |
 | Crown of Insight | rare | Every member has +3 MAT, +3 MDF and +8 max MP. |
 | Titan's Belt | rare | Every member has +3 ATK, +3 DEF and +12 max HP. |
+| Mirror Shard | common | Every member starts each battle Veiled for 3 turns: the first attack against them misses. |
+| Smelling Salts | common | A knocked-out member can be revived for 2 more turns (5 instead of 3). |
+| Bounty Ledger | common | A member who knocks out an enemy gets their next turn sooner (+30 CT). |
+| Forge Hammer | uncommon | At rest sites, Transmute offers four items instead of three, up to two rarities better. |
 | Soul Lantern | common | Whenever an enemy is knocked out, every member regains 5 MP. |
 | Martyr's Locket | uncommon | When a member is knocked out, the others gain Haste for 2 turns. |
 | Bloodied Banner | uncommon | The first time each member drops below half HP in a battle, they gain Protect for 3 turns. |
@@ -916,7 +925,7 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | Affix | Acts | Effect |
 |---|---|---|
 | Thorned | 1, 2, 3, 4 | Whoever hits it in melee takes back 30% of the damage they dealt. |
-| Shielded | 1, 2, 3, 4 | Has Protect and Shell all battle (takes 25% less damage) until they are removed. |
+| Shielded | 1, 2, 3, 4 | Has Protect all battle (takes 20% less damage) until it is removed. |
 | Hasted | 1, 2, 3, 4 | +2 SPD, and starts the battle with Haste for 3 turns. |
 | Vampiric | 1, 2, 3, 4 | Heals for 35% of the damage it deals. |
 | Regenerating | 1, 2, 3, 4 | Regenerates about 8% of its max HP every turn, until cured. |

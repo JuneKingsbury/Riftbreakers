@@ -163,11 +163,14 @@ test('build choices survive saving, and damaged choices are cleaned up', () => {
     assert.deepEqual(sanitizeBuild(m, { mode: 'manual', promoFocus: 'single', promoAsked: 'yes' }), { mode: 'manual' });
 });
 
-test('the choices offered: the class\'s builds, the skill plan when there is one, and manual', () => {
+test('the choices offered: the class\'s builds and manual; the retired skill plan only for a member already on one', () => {
     const m = runebow();
     assert.deepEqual(buildChoices(m, {}).map(c => c.value), ['focus:retaliation', 'focus:area', 'manual']);
     const plans = { runebow: { auto: false, steps: [L('return_fire')] } };
-    assert.deepEqual(buildChoices(m, plans).map(c => c.value), ['focus:retaliation', 'focus:area', 'plan', 'manual']);
+    assert.deepEqual(buildChoices(m, plans).map(c => c.value), ['focus:retaliation', 'focus:area', 'manual'], 'not offered anew');
+    m.build = { mode: 'plan' };
+    assert.deepEqual(buildChoices(m, plans).map(c => c.value), ['focus:retaliation', 'focus:area', 'plan', 'manual'], 'kept for a run in progress');
+    delete m.build;
     m.origin = 'runebow'; m.job = 'skyhunter';
     assert.deepEqual(buildChoices(m, {}).map(c => c.value), ['focus:single', 'focus:cover', 'manual'], 'promoted: the promotion\'s builds');
 });

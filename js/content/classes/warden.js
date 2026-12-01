@@ -28,7 +28,7 @@ export const job = {
         },
         {
             key: 'shields', name: 'Shielding',
-            desc: 'Stop damage before it lands: Stone Aegis cuts the physical damage an ally takes, Arcane Veil cuts magic damage, and Sentinel Step raises DEF for allies around you.',
+            desc: 'Stop damage before it lands: Stone Aegis cuts the damage an ally takes, Arcane Veil makes the next attack on one miss, and Sentinel Step raises DEF for allies around you.',
             steps: ['stone_aegis', 'sentinel_step', 'arcane_veil', 'guardian_ward', 'stone_aegis+', 'arcane_veil+', 'stone_aegis+', 'arcane_veil+'],
         },
     ],
@@ -96,7 +96,7 @@ export const abilities = {
         desc: 'Wraps an ally in transmuted stone. Protect cuts the physical damage they take by 25% for {turns}.',
     },
 
-    // SHELL — reduce incoming magic damage by 25%
+    // VEILED — the next attack against the ally misses
     arcane_veil: {
         name: 'Arcane Veil',
         type: 'magic',
@@ -110,9 +110,9 @@ export const abilities = {
         animType: 'cast',
         projectileColor: '#88aaff',
         chargeTime: 0,
-        applyStatus: 'shell',
+        applyStatus: 'slipped',
         statusDuration: 3,
-        desc: 'Wraps an ally in an arcane ward. Shell cuts the magic damage they take by 25% for {turns}.',
+        desc: 'Wraps an ally in an arcane ward. For {turns}, the next attack against them misses.',
     },
 
     guardian_ward: {
@@ -128,8 +128,8 @@ export const abilities = {
         extends: 'support',
         name: 'Iron Will',
         passiveMpCost: 0, dmgDealt: null,
-        statusImmune: ['stun', 'sleep', 'charm', 'berserk'],
-        desc: 'An unbreakable mind. You are immune to Stun, Sleep, Charm and Berserk.',
+        statusImmune: ['stun', 'sleep', 'charm'],
+        desc: 'An unbreakable mind. You are immune to Stun, Sleep and Charm.',
     },
 
     sentinel_step: {

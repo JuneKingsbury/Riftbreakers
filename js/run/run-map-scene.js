@@ -116,7 +116,7 @@ export class RunMapScene {
         this._screens = new NodeScreens(this._modal, this.run, skinManager, {
             fight: () => this._startBattle(),
             leave: () => this._leaveNode(),
-            openParty: (onClose) => this._openParty(onClose),
+            openParty: (onClose, memberName) => this._openParty(onClose, memberName),
             openGear: (onClose) => this._openGear(onClose),
             changed: () => this._changed(),
             proceed: () => this._afterChange(),
@@ -378,9 +378,11 @@ export class RunMapScene {
 
     // ---- Menus ----
 
-    _openParty(onClose = null) {
+    // memberName: open straight on that member's screen (skills, stance, promotion).
+    _openParty(onClose = null, memberName = null) {
         this._party.onClose = onClose ? () => { this._party.onClose = null; onClose(); } : null;
-        this._party.showList();
+        if (memberName && this.run.member(memberName)) this._party.showMember(memberName);
+        else this._party.showList();
     }
 
     _openGear(onClose = null) {
@@ -390,6 +392,7 @@ export class RunMapScene {
     _openTactics() {
         openScriptEditor(this.run.party, {
             codex: !!this.run.options.tacticsCodex,
+            ruleStats: this.run.ruleStats ?? null,
             onSaved: (name) => { this._changed(); this._toast.show(`${name}'s tactics saved.`); },
         });
     }

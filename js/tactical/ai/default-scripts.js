@@ -86,7 +86,85 @@ const CONTROL_VALUE = { charm: 6, stun: 5, silence: 4, slow: 3, poison: 2, sleep
 // their distance; melee jobs brace when nearly dead. Every rule uses 'auto' positioning
 // (see positionStyle in script-runtime.js): careful for ranged attackers, bold otherwise.
 // Rules that have nothing useful to do fall through to the next.
-export function autoScriptFor(job, abilities = []) {
+export function autoScriptFor(job, abilities = [], stance = 'auto') {
+    return applyStance(baseAutoScript(job, abilities), stance, job);
+}
+
+// ---- Stances ----
+// One setting per member that reshapes their automatic behavior, for players who don't write
+// tactics. 'auto' is the behavior as built above. A custom script ignores the stance.
+export const STANCES = {
+    auto:       { name: 'Balanced',   desc: 'Plays to the class: ranged members keep their distance, fighters close in.' },
+    aggressive: { name: 'Aggressive', desc: 'Goes straight for the enemy. Attacks and hinders before helping, never braces or backs off.' },
+    guardian:   { name: 'Guardian',   desc: 'Stays with the group and protects it. Taunts and wards first, braces early, rescues allies sooner.' },
+    support:    { name: 'Support',    desc: 'Keeps the party standing. Heals and buffs sooner and first, stays out of reach, attacks last.' },
+    skirmisher: { name: 'Skirmisher', desc: 'Picks off the weakest enemy from a safe distance, then steps back out of reach.' },
+};
+export const STANCE_KEYS = Object.keys(STANCES);
+
+const isBrace = r => r.then?.do === 'defend';
+const isRetreat = r => r.then?.do === 'move' && (r.then.mode === 'keep_range' || r.then.mode === 'regroup');
+const isHealRule = r => r.then?.ability === 'best_heal' && r.when?.test === 'ally_hp_below';
+const isRevive = r => r.then?.ability === 'best_heal' && r.when?.test === 'ally_unconscious';
+const sideOf = r => r.then?.target?.side ?? (r.then?.do === 'ability' ? 'enemy' : null);
+const helpsAllies = r => !isRevive(r) && (sideOf(r) === 'ally' || sideOf(r) === 'self') && r.then?.do === 'ability';
+const isFinalAttack = r => r.then?.ability === 'best_damage' && r.when?.test === 'always';
+const isTaunt = r => ABILITIES[r.then?.ability]?.applyStatus === 'taunted'
+    || (ABILITIES[r.then?.ability]?.applyStatus === 'protect' && sideOf(r) !== 'enemy');
+
+function setPositioning(rules, position) {
+    for (const r of rules) if (r.then?.do === 'ability' || (r.then?.do === 'move' && r.then.mode === 'toward')) r.then.position = position;
+}
+function setThreshold(r, value) {
+    r.when = { ...r.when, params: { ...r.when.params, value } };
+    if (r.then.target?.filters) r.then.target.filters = r.then.target.filters.map(f => f.kind === 'hp_below' ? { ...f, value } : f);
+}
+// Stable reorder: rules passing `first` move ahead of the rest, but behind the revive rule.
+function promote(rules, first) {
+    const head = rules.filter(isRevive);
+    const rest = rules.filter(r => !isRevive(r));
+    return [...head, ...rest.filter(first), ...rest.filter(r => !first(r))];
+}
+
+/** `script` (from the automatic behavior) reshaped for `stance`. Returns a new script. */
+export function applyStance(script, stance, job) {
+    if (!stance || stance === 'auto' || !STANCES[stance]) return script;
+    let rules = script.rules.map(r => structuredClone(r));
+    if (stance === 'aggressive') {
+        rules = rules.filter(r => !isBrace(r) && !isRetreat(r));
+        for (const r of rules) if (isHealRule(r)) setThreshold(r, 30);
+        rules = promote(rules, r => !helpsAllies(r) && sideOf(r) === 'enemy' && !isFinalAttack(r));
+        setPositioning(rules, 'bold');
+    } else if (stance === 'guardian') {
+        for (const r of rules) {
+            if (isBrace(r)) r.when = { op: 'and', args: [test('self_hp_pct', { cmp: '<', value: 40 }), test('enemy_within', { range: 2 })] };
+            if (isHealRule(r)) setThreshold(r, Math.max(50, r.when.params.value));
+            if (ABILITIES[r.then?.ability]?.swapPlaces) setThreshold(r, 50);
+        }
+        if (!rules.some(isBrace)) rules.push(brace('g_brace'));
+        rules = promote(rules, isTaunt);
+        // Brace stays ahead of the final attack, right after the protective rules.
+        rules = [...rules.filter(r => !isFinalAttack(r)), ...rules.filter(isFinalAttack)];
+        setPositioning(rules, 'group');
+        for (const r of rules) if (isFinalAttack(r)) r.then.target = enemy('nearest');
+    } else if (stance === 'support') {
+        for (const r of rules) if (isHealRule(r)) setThreshold(r, Math.max(70, r.when.params.value));
+        rules = promote(rules, helpsAllies);
+        setPositioning(rules, 'careful');
+    } else if (stance === 'skirmisher') {
+        rules = rules.filter(r => !isBrace(r));
+        setPositioning(rules, 'careful');
+        for (const r of rules) if (isFinalAttack(r)) r.then.target = enemy('lowest_hp_pct');
+        // Fighters can't hit from range, so only ranged members step back.
+        if (!rules.some(isRetreat) && !MELEE_JOBS.has(job)) {
+            const finalAt = rules.findIndex(isFinalAttack);
+            rules.splice(finalAt < 0 ? rules.length : finalAt, 0, kite('s_kite', RANGED_KEEP[job] ?? 3));
+        }
+    }
+    return { ...script, rules };
+}
+
+function baseAutoScript(job, abilities = []) {
     const abs = [...new Set(abilities.map(baseKey))].filter(k => k !== 'attack' && ABILITIES[k] && !ABILITIES[k].passive);
     const of = (pred) => abs.filter(k => pred(ABILITIES[k]));
     const rules = [];
@@ -153,10 +231,10 @@ export function autoScriptFor(job, abilities = []) {
         const target = (pick, extra = []) => ally(pick, [...statusFilter(ab.applyStatus), ...extra]);
         const [when, label, tgt] = ab.applyStatus === 'haste'
             ? [test('enemy_within', { range: 7 }), `${ab.name} on an ally without haste`, target('nearest')]
-            : ab.applyStatus === 'hidden'
-                // Vanish is an escape: only for an ally in real trouble.
+            : ab.applyStatus === 'slipped'
+                // Veiling (Vanish, Temporal Slip) saves an ally from a blow: only for one in real trouble.
                 ? [test('ally_hp_below', { value: 40 }), `${ab.name} on a badly hurt ally`, target('lowest_hp_pct', [{ kind: 'hp_below', value: 40 }])]
-            : ['protect', 'shell', 'regen'].includes(ab.applyStatus)
+            : ['protect', 'regen'].includes(ab.applyStatus)
                 ? [test('ally_hp_below', { value: 70 }), `${ab.name} on a hurt ally`, target('lowest_hp_pct', [{ kind: 'hp_below', value: 70 }])]
                 : [test('first_turn'), `${ab.name} on an ally at the start`, target('nearest')];
         rules.push(rule(id(), label, when, { do: 'ability', ability: k, target: tgt, approach: true }));
@@ -176,6 +254,11 @@ export function autoScriptFor(job, abilities = []) {
     for (const k of of(a => a.targetType === 'self' && !a.isHeal && !a.isSummon)) {
         rules.push(rule(id(), `${ABILITIES[k].name} when enemies are close`, test('enemy_within', { range: 2 }),
             { do: 'ability', ability: k }));
+    }
+    // Shoves (Stone Fist, Bulwark Bash) go to an enemy standing one push from a pit or a drop.
+    for (const k of of(a => a.basePower > 0 && a.shove > 0)) {
+        rules.push(rule(id(), `${ABILITIES[k].name} an enemy off the edge`, test('target_near_edge'),
+            { do: 'ability', ability: k, target: enemy('near_edge'), approach: true }));
     }
     // Skills that hit a status harder (Nightmare on sleepers) go after an enemy that has it.
     for (const k of of(a => a.basePower > 0 && a.bonusVsStatus)) {

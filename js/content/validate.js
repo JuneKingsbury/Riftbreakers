@@ -153,7 +153,7 @@ export function validateContent(t) {
             if (known.ability(a) && slotOf(a) === 'action') errors.push(`job ${k}: passives takes reaction/support/movement abilities, but ${a} is an action`);
         }
         for (const s of job.battleStart ?? []) {
-            if (['frog', 'enfeebled', 'taunted'].includes(s.status)) errors.push(`job ${k}: battleStart can't start with ${s.status} (it has side effects only inflictStatus applies)`);
+            if (['enfeebled', 'taunted'].includes(s.status)) errors.push(`job ${k}: battleStart can't start with ${s.status} (it has side effects only inflictStatus applies)`);
         }
         for (const p of job.promotions ?? []) if (t.jobs[p] && t.jobs[p].tier !== 2) errors.push(`job ${k}: promotion ${p} is not a Tier 2 class`);
         for (const [a, def] of Object.entries(job.learnable ?? {})) {

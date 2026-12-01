@@ -8,7 +8,7 @@ export const realm = {
     id: 'kingdom_outskirts', name: 'Kingdom Outskirts',
     blurb: 'Cleared forests and farmland at the edge of the human kingdoms. Soldiers patrol the roads, making a peaceful journey to the castle gates nearly impossible.',
     look: { sky: '#1c2a3c', mapBg: '#203043', blocks: { grass: [['grass', 3], ['autumn', 1]], dirt: 'gravel_path', wall: 'stone_wall' } },
-    maps: ['crossroads', 'river_ford', 'mountain_pass', 'volcano_plateau'],
+    maps: ['crossroads', 'river_ford', 'mountain_pass', 'volcano_plateau', 'cliff_terraces'],
     // Correction to the retuned power of its fights when folded into another realm (retuneEncounter).
     retuneBias: { elite: 1.35 },
 };

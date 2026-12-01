@@ -95,6 +95,6 @@ export const abilities = {
         trigger: 'anyHit', chance: 0.4,
         selfStatus: null,
         attackerStatus: { status: 'enfeebled', duration: 2 },
-        desc: 'Harm done to you may come back around. The attacker is enfeebled, ATK -5 for 2 turns.',
+        desc: 'Harm done to you may come back around. The attacker is weakened, ATK and MAT -25% for 2 turns.',
     },
 };

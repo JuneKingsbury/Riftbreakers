@@ -79,7 +79,7 @@ export const encounters = {
         ], { scouting: 'The Arcane Sentinel reads your fate and writes a short one. Tome Guardians shield it, and wisps hover just out of reach.',
           phases: [
             { at: 0.5, name: 'Warding Glyphs', say: 'The Arcane Sentinel\'s glyphs flare: spells will turn back on their casters!',
-              status: { status: 'reflect', duration: 3 }, allies: { status: { status: 'shell', duration: 3 } },
+              status: { status: 'reflect', duration: 3 }, allies: { status: { status: 'protect', duration: 3 } },
               summon: [e('spectral_wisp', 'Arcane Wisp', 'arcane_wisp')] },
           ] }),
     ],

@@ -8,7 +8,7 @@ export const realm = {
     id: 'oblivion_rift', name: 'Oblivion Rift',
     blurb: 'Where the abyssal ocean plunges over a vast waterfall into blackness. Beyond the rift gate stands a castle of black stone, home to the master of the abyss.',
     look: { sky: '#0e0a18', mapBg: '#191226', blocks: { grass: 'abyss_tile', marble: 'abyss_tile', sand: 'stone', dirt: 'stone', wall: 'void_wall', stone_wall: 'void_wall', bookshelf: 'void_wall', water: 'void_water' } },
-    maps: ['sunken_isles', 'ruined_temple', 'grand_hall'],
+    maps: ['sunken_isles', 'ruined_temple', 'grand_hall', 'rift_bridges'],
     // Correction to the retuned power of its fights when folded into another realm (retuneEncounter).
     retuneBias: { boss: 1.35 },
 };

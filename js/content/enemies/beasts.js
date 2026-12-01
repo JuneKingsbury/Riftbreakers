@@ -108,7 +108,8 @@ export const abilities = {
         basePower: 0.85,
         applyStatus: 'stun',
         statusDuration: 1,
-        desc: 'A headlong charge with lowered tusks. Deals damage and stuns the target for {turns}.',
+        shove: 1,
+        desc: 'A headlong charge with lowered tusks. Deals damage, knocks the target back a tile and stuns it for {turns}.',
     },
 
     // Thorn beast: ranged thorn volley — nature magic, AoE

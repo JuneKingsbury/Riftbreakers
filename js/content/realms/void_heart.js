@@ -8,7 +8,7 @@ export const realm = {
     id: 'void_heart', name: 'Void Heart',
     blurb: 'The heart of the Void. Its penitents are nothing but skin and bone now, remade into better tools for their creditor.',
     look: { sky: '#160c22', mapBg: '#20142e', blocks: { grass: [['abyss_tile', 3], ['glyph', 1]], marble: 'abyss_tile', sand: 'abyss_tile', carpet: 'glyph', dirt: 'glyph', wall: 'warded_wall', stone_wall: 'warded_wall', bookshelf: 'void_wall', water: 'void_water' } },
-    maps: ['grand_hall', 'sunken_isles', 'ruined_temple'],
+    maps: ['grand_hall', 'sunken_isles', 'ruined_temple', 'rift_bridges'],
 };
 
 export const encounters = {

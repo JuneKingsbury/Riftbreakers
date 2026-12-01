@@ -190,7 +190,7 @@ test('enemies would rather strike a Mirror Image than the real Illusionist, and 
     assert.deepEqual(planTurn(copy, battle).act, { kind: 'wait' });
 });
 
-test('a taunted enemy goes after its taunter, and a hidden ally can\'t be picked', () => {
+test('a taunted enemy goes after its taunter', () => {
     const lord = mk('Lord', 'warlord', 'player', 3, 1, { abilities: ['taunt'] });
     const mage = mk('Mage', 'evoker', 'player', 6, 4, { hp: 5 });
     const foe = mk('Foe', 'goblin', 'enemy', 6, 3, { abilities: ['attack'] });
@@ -200,19 +200,35 @@ test('a taunted enemy goes after its taunter, and a hidden ally can\'t be picked
     assert.ok(foe.status.includes('taunted'), 'orders can\'t be dodged');
     assert.equal(planEnemyTurn(foe, battle).act.targetId ?? null, planEnemyTurn(foe, battle).act.kind === 'ability' ? lord.id : null);
     assert.notEqual(planEnemyTurn(foe, battle).act.targetId, mage.id);
-
-    foe.status = [];
-    mage.status.push('hidden');
-    assert.notEqual(planEnemyTurn(foe, battle).act.targetId, mage.id, 'hidden');
 });
 
-test('a hidden unit shows itself when it acts', () => {
-    const ill = mk('Ill', 'illusionist', 'player', 1, 3, { abilities: ['phantasm'] });
-    const foe = mk('Foe', 'goblin', 'enemy', 4, 3);
-    const battle = new TacticalBattle(map, [ill, foe]);
-    ill.status.push('hidden');
-    battle.applyEnemyAbility(ill, 'phantasm', 4, 3);
-    assert.ok(!ill.status.includes('hidden'));
+test('a veiled unit makes the next attack miss, physical or magic, then the veil is gone', () => {
+    const ill = mk('Ill', 'illusionist', 'player', 1, 3, { abilities: ['vanish'] });
+    const pal = mk('Pal', 'novice', 'player', 2, 3);
+    const foe = mk('Foe', 'shadow_mage', 'enemy', 4, 3, { mp: 999 });
+    const battle = new TacticalBattle(map, [ill, pal, foe]);
+    battle.applyEnemyAbility(ill, 'vanish', pal.x, pal.y);
+    assert.ok(pal.status.includes('slipped'), 'Vanish veils');
+    const hp = pal.hp;
+    const first = withRandom(0.5, () => resolveAbility(foe, pal, 'rune_arrow', map));
+    assert.ok(first.missed && pal.hp === hp, 'the spell misses');
+    assert.ok(!pal.status.includes('slipped'));
+    const second = withRandom(0.5, () => resolveAbility(foe, pal, 'rune_arrow', map));
+    assert.ok(!second.missed && pal.hp < hp, 'the next one lands');
+});
+
+test('a saved script naming a merged status or the retired "turn to face" action still loads', async () => {
+    const { sanitizeScript } = await import('../../js/tactical/ai/script-validate.js');
+    const old = { version: 1, rules: [
+        { id: 'r1', when: { test: 'always', params: {} }, then: { do: 'pivot', facing: 'toward_target' } },
+        { id: 'r2', when: { test: 'target_lacks_status', params: { status: 'shell' } },
+          then: { do: 'ability', ability: 'best_support', target: { side: 'ally', pick: 'nearest', filters: [{ kind: 'status', status: 'hidden', has: false }] } } },
+    ] };
+    const clean = sanitizeScript(old);
+    assert.ok(clean, 'not thrown out');
+    assert.deepEqual(clean.rules.map(r => r.id), ['r2']);
+    assert.equal(clean.rules[0].when.params.status, 'protect');
+    assert.equal(clean.rules[0].then.target.filters[0].status, 'slipped');
 });
 
 // ---- Orders -----------------------------------------------------------------------------

@@ -20,11 +20,15 @@ export const TILE_TYPES = {
 //   standable  units can stand on top of the block
 //   moveCost   cost of stepping onto the block's top
 //   opaque     the block stops line of sight
+//   hazard     what happens to a unit shoved onto it (forced-move.js): 'fall' takes it out of
+//              the battle, 'splash' stops it at the edge and costs it CT
+// An empty column is a pit: a unit shoved over it falls too.
 // Listed in the order the map editor shows them: ground, built floors, walls, liquids.
 const GROUND = { standable: true, moveCost: 1, opaque: true };
 const ROUGH  = { standable: true, moveCost: 2, opaque: true };
 const SOLID  = { standable: false, moveCost: 99, opaque: true };
-const LIQUID = { standable: false, moveCost: 99, opaque: false };
+const LIQUID = { standable: false, moveCost: 99, opaque: false, hazard: 'splash' };
+const DEPTHS = { standable: false, moveCost: 99, opaque: false, hazard: 'fall' };
 export const MATERIALS = {
     // Natural ground
     grass:   GROUND,
@@ -66,8 +70,10 @@ export const MATERIALS = {
     // Liquids
     water:   LIQUID,
     bog:     LIQUID,
-    void_water: LIQUID,
-    lava:    LIQUID,
+    void_water: DEPTHS,
+    lava:    DEPTHS,
+    // Pits
+    chasm:   DEPTHS,
 };
 
 export function getMaterial(type) {

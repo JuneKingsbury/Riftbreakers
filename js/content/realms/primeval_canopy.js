@@ -8,7 +8,7 @@ export const realm = {
     id: 'primeval_canopy', name: 'Primeval Canopy',
     blurb: 'The deepest jungle, where the canopy blocks nearly all light and the snarls of beasts echo through the foliage. At its center, the withered Heartwood spreads spores through its roots.',
     look: { sky: '#102418', mapBg: '#16291c', blocks: { grass: [['moss', 3], ['swamp', 1], ['fungal', 1]], moss: [['moss', 3], ['swamp', 1], ['fungal', 1]], dirt: [['dirt', 1], ['verdant_tile', 1]], wall: 'hedge', water: 'bog' } },
-    maps: ['jungle_ruins', 'river_ford', 'mountain_pass', 'ruined_temple'],
+    maps: ['jungle_ruins', 'river_ford', 'mountain_pass', 'ruined_temple', 'cliff_terraces'],
 };
 
 export const encounters = {

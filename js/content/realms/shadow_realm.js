@@ -8,7 +8,7 @@ export const realm = {
     id: 'shadow_realm', name: 'Abyss Gate',
     blurb: 'A chasm into the world\'s abyssal depths. Shadowy monsters and plant-like eyes stalk the narrow ledges, harmless only at a distance.',
     look: { sky: '#140f1e', mapBg: '#1c1528', blocks: { grass: [['stone', 2], ['abyss_tile', 1]], dirt: 'redrock', wall: 'abyss_wall', water: 'void_water' } },
-    maps: ['mountain_pass', 'sunken_isles', 'volcano_plateau', 'crossroads'],
+    maps: ['mountain_pass', 'sunken_isles', 'volcano_plateau', 'crossroads', 'rift_bridges'],
 };
 
 export const encounters = {

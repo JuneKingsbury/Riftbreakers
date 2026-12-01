@@ -1,4 +1,4 @@
-import { activeSupports, computeMoveRange, computeMovePath, computeAttackRange, computeAoeArea, computePatternArea, resolveAbility, ABILITIES, supportOf, passivesOf, inflictStatus, cleanseStatuses, abilityAffects, abilityStrikes, isHelpful, summonCapped } from './abilities.js';
+import { downTimer, activeSupports, computeMoveRange, computeMovePath, computeAttackRange, computeAoeArea, computePatternArea, resolveAbility, ABILITIES, supportOf, passivesOf, inflictStatus, cleanseStatuses, abilityAffects, abilityStrikes, isHelpful, summonCapped } from './abilities.js';
 import { JOB_STATS, baseKey } from './data-registry.js';
 import { viewState } from './view-state.js';
 import { isDead, isAlive, isConscious, isUnconscious, isStunned, faceToward, setFacing, createUnit } from './units.js';
@@ -6,7 +6,9 @@ import { getCell, applyTerrainEffect, settleZ, posKey, parseKey, cellKey, column
 import { moveEntity, moveEntityAlongPath } from '../systems/movement-lerp.js';
 import { tryReaction, tryAllyReactions, tryDownReactions, tryChargeReactions } from './reactions.js';
 import { BattleStats } from './battle-stats.js';
+import { ruleLabel } from './ai/script-runtime.js';
 import { onUnitDown, checkHpTriggers } from './triggers.js';
+import { shove } from './forced-move.js';
 
 // A boss whose Doom runs out loses this fraction of its max HP instead of falling.
 export const DOOM_BOSS_FRAC = 0.25;
@@ -30,6 +32,11 @@ export class TacticalBattle {
         this.map   = map;
         this.units = units;
         settleZ(map, units);
+        // Providence and the Undying affix: start the fight with Undying (the reraise status),
+        // so the one "survive a killing blow" rule shows as an icon and is spent the same way.
+        for (const u of units) {
+            if (supportOf(u)?.surviveLethal && !u.status.includes('reraise')) inflictStatus(u, 'reraise', 99);
+        }
         // Milliseconds a unit takes per tile when walking. The scene lowers this at higher
         // playback speeds so movement keeps pace with the rest of the battle.
         this.moveMsPerStep = 180;
@@ -76,6 +83,7 @@ export class TacticalBattle {
         const dt = result.targetHpChange ?? 0, ds = result.sourceHpChange ?? 0;
         if (dt < 0) {
             this.stats.damage(source, target, -dt, abKey);
+            this.stats.hit(source, target, -dt, abKey, { fromAbove: (source.z ?? 0) > (target.z ?? 0) });
             if (target.hp === 0) this.stats.knockout(source, target, abKey, { inert: inert(target) });
         } else if (dt > 0) this.stats.heal(source, target, dt, abKey);
         // A reflected spell hurts its caster (credited to the reflector); a drain heals it.
@@ -96,6 +104,12 @@ export class TacticalBattle {
             partySize,
             survivors: members.filter(u => isConscious(u)).length,
             rounds: partySize ? Math.max(1, Math.ceil(this.partyTurns / partySize)) : 0,
+            // Each member's tactics rules this fight, for the rule editor's badges:
+            // { name: { rules: [label], fired: { label: n } } }.
+            ruleFires: Object.fromEntries(members.filter(u => u.script).map(u => [u.name, {
+                rules: (u.script.rules ?? []).filter(r => r.enabled !== false && r.then).map(ruleLabel),
+                fired: this.stats.ruleCounts(u),
+            }])),
         };
     }
 
@@ -216,14 +230,12 @@ export class TacticalBattle {
         }
         if (result.revived) {
             this.logMsg(`${target.name} is revived!`);
-        }
-        if (result.providence) {
-            this.logMsg(`${target.name} refuses this fate and survives at 1 HP!`);
-            this._spawnFloat(target, 'Providence!', '#ffeeaa');
+            this.stats.saved(target, source, 'revive');
         }
         if (result.reraise) {
-            this.logMsg(`${target.name} is saved by Reraise!`);
-            this._spawnFloat(target, 'Reraise!', '#ffeeaa');
+            this.logMsg(`${target.name} refuses to fall and stands at 1 HP!`);
+            this._spawnFloat(target, 'Undying!', '#ffeeaa');
+            this.stats.saved(target, target, 'undying');
         }
         if (result.statusApplied) {
             this._emit('status', { source, target, status: result.statusApplied, ability: abKey });
@@ -242,6 +254,42 @@ export class TacticalBattle {
             tryReaction(this, target, source, abKey, result);
             tryAllyReactions(this, target, source, abKey, result);
         }
+        this._forcedMove(source, target, abKey, result);
+    }
+
+    // Shoves and pulls (forced-move.js): the ability's own `shove`, or Ram's Horn on a melee
+    // attack, once the hit has landed and the target is still up.
+    _forcedMove(source, target, abKey, result) {
+        const ab = ABILITIES[abKey];
+        if (!ab || result.missed || !(result.damage > 0) || target.hp <= 0 || !isConscious(target)) return;
+        if (target.team === source.team) return;
+        let dist = ab.shove ?? 0;
+        if (!dist && ab.type === 'physical' && (ab.range ?? 1) <= 1 && !(ab.aoe > 0) && supportOf(source)?.attackShove) dist = supportOf(source).attackShove;
+        if (!dist) return;
+        const origin = ab.shoveFrom === 'center' && this._castCenter ? this._castCenter : source;
+        shove(this, source, target, dist, origin, result.damage, abKey);
+    }
+
+    // A unit forced to 0 HP by a slam or a long fall: knocked out as by any blow (Undying holds).
+    _knockOut(target, source, key) {
+        if (target.status.includes('reraise')) {
+            target.hp = 1;
+            target.status = target.status.filter(s => s !== 'reraise');
+            delete (target.statusTimers || {}).reraise;
+            this._spawnFloat(target, 'Undying!', '#ffeeaa');
+            this.stats.saved(target, target, 'undying');
+            return;
+        }
+        if (!target.status.includes('unconscious')) target.status.push('unconscious');
+        target.deathTimer = downTimer(target);
+        this.stats.knockout(source, target, key);
+        this.logMsg(`${target.name} is knocked unconscious!`);
+        this._onDown(target, source);
+    }
+
+    // A unit shoved into a pit: gone for good, but it still counts as a knockout for triggers.
+    _afterFall(target, source) {
+        onUnitDown(this, target, source);
     }
 
     get livingUnits() {
@@ -310,9 +358,9 @@ export class TacticalBattle {
                 delete timers[s];
                 unit.status = unit.status.filter(x => x !== s);
                 this.logMsg(`${unit.name}'s ${s} wore off.`);
-                // frog wears off: remove associated stat debuffs
-                if (s === 'frog') {
-                    unit.buffs = (unit.buffs || []).filter(b => !b.key.startsWith('frog_'));
+                // Weaken wears off: its ATK and MAT penalties go with it.
+                if (s === 'enfeebled') {
+                    unit.buffs = (unit.buffs || []).filter(b => b.key !== 'enfeebled');
                 }
                 // doom runs out on a boss: it takes a heavy blow instead of falling outright
                 if (s === 'doom' && unit.hp > 0 && unit.isBoss) {
@@ -325,7 +373,7 @@ export class TacticalBattle {
                     if (unit.hp <= 0) {
                         this.stats.knockout(doomer, unit, 'status:doom', { inert: false });
                         if (!unit.status.includes('unconscious')) unit.status.push('unconscious');
-                        unit.deathTimer = 3;
+                        unit.deathTimer = downTimer(unit);
                         this._onDown(unit, null);
                         this._checkVictory();
                     }
@@ -336,7 +384,7 @@ export class TacticalBattle {
                     this.stats.knockout(doomer, unit, 'status:doom', { inert: !!JOB_STATS[unit.job]?.inert });
                     unit.hp = 0;
                     if (!unit.status.includes('unconscious')) unit.status.push('unconscious');
-                    unit.deathTimer = 3;
+                    unit.deathTimer = downTimer(unit);
                     this.logMsg(`${unit.name}'s doom comes to pass!`);
                     this._spawnFloat(unit, 'Doom', '#c06');
                     this._onDown(unit, null);
@@ -378,7 +426,7 @@ export class TacticalBattle {
             checkHpTriggers(this, unit);
             if (unit.hp <= 0) {
                 if (!unit.status.includes('unconscious')) unit.status.push('unconscious');
-                unit.deathTimer = 3;
+                unit.deathTimer = downTimer(unit);
                 this._onDown(unit, null);
             }
         }
@@ -416,23 +464,6 @@ export class TacticalBattle {
         if (unit.status.includes('sleep')) {
             this.logMsg(`${unit.name} is asleep!`);
             this.endTurn(15);
-            return;
-        }
-
-        // berserk: forced auto-attack against nearest enemy, no player control
-        if (unit.status.includes('berserk')) {
-            const oppTeam = unit.team === 'enemy' ? 'player' : 'enemy';
-            const foes = this.livingUnits.filter(u => u.team === oppTeam && isConscious(u));
-            if (foes.length > 0) {
-                foes.sort((a, b) =>
-                    (Math.abs(a.x - unit.x) + Math.abs(a.y - unit.y)) -
-                    (Math.abs(b.x - unit.x) + Math.abs(b.y - unit.y))
-                );
-                const tgt = foes[0];
-                this.logMsg(`${unit.name} is berserk and attacks ${tgt.name}!`);
-                this.applyEnemyAbility(unit, 'attack', tgt.x, tgt.y, tgt.z);
-            }
-            this.endTurn(80);
             return;
         }
 
@@ -603,7 +634,6 @@ export class TacticalBattle {
             };
             if (!source.status.includes('charging')) source.status.push('charging');
             this.logMsg(`${source.name} begins channeling ${ab.name}!`);
-            this._revealOnAct(source);
             tryChargeReactions(this, source);
             this.selectedAbility = null;
             this.abilityRotation = 0;
@@ -620,7 +650,6 @@ export class TacticalBattle {
         const actCost = ab.actionCost ?? 60;
         source.ct = Math.max(0, source.ct - actCost);
         this._ctPreSpent += actCost;
-        this._revealOnAct(source);
 
         // Summon abilities: place a new creature on the target tile.
         if (ab.isSummon) {
@@ -760,11 +789,9 @@ export class TacticalBattle {
                 targetId: this._chargeTargetId(unit, ab, tx, ty, tz) };
             if (!unit.status.includes('charging')) unit.status.push('charging');
             this.logMsg(`${unit.name} begins channeling ${ab.name}!`);
-            this._revealOnAct(unit);
             tryChargeReactions(this, unit);
             return;
         }
-        this._revealOnAct(unit);
 
         if (ab.isSummon) {
             this._resolveSummon(unit, ab, tx, ty, tz);
@@ -923,6 +950,8 @@ export class TacticalBattle {
     // Tells the presentation which cells an area ability covered, so it can play out on each
     // ("x,y,z" keys, and the center it was aimed at). Single-target abilities send nothing.
     _emitArea(source, key, cells, center) {
+        // Where the ability landed, for shoves that push out from the centre (shoveFrom).
+        this._castCenter = { x: center.x, y: center.y, z: center.z ?? 0 };
         const ab = ABILITIES[key];
         if (!ab || !(ab.aoe > 0 || ab.aoePattern) || !cells?.size) return;
         this._emit('area', { source, ability: key, cells: [...cells], center: { x: center.x, y: center.y, z: center.z ?? 0 } });
@@ -1027,14 +1056,6 @@ export class TacticalBattle {
                 }
             }
         }
-    }
-
-    // A hidden unit (Vanish) shows itself the moment it acts.
-    _revealOnAct(unit) {
-        if (!unit.status.includes('hidden')) return;
-        unit.status = unit.status.filter(s => s !== 'hidden');
-        delete (unit.statusTimers || {}).hidden;
-        this.logMsg(`${unit.name} steps out of hiding.`);
     }
 
     /**

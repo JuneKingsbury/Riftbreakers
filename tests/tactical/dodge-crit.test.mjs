@@ -21,10 +21,10 @@ const withRandom = (value, fn) => {
     try { return fn(); } finally { Math.random = orig; }
 };
 
-test('the caps are 60% dodge and 40% crit, with a 5% crit base and 1.5x crit damage', () => {
+test('the caps are 60% dodge and 40% crit, with no crit base and 1.5x crit damage', () => {
     assert.equal(MAX_DODGE, 0.6);
     assert.equal(MAX_CRIT, 0.4);
-    assert.equal(BASE_CRIT, 5);
+    assert.equal(BASE_CRIT, 0);
     assert.equal(CRIT_MULT, 1.5);
 });
 
@@ -38,21 +38,24 @@ test('no amount of evasion makes a unit unhittable', () => {
     assert.ok(!r.missed && r.damage > 0);
 });
 
-test('dodging is only against physical attacks, and halves from the side and vanishes from behind', () => {
+test('dodging is only against physical attacks, and facing makes no difference', () => {
     const atk = mk('A', 'warlord', 'player', 1, 2);
     const foe = mk('B', 'goblin', 'enemy', 2, 2, { eva: 40 });
-    foe.facing = 'west';  assert.equal(dodgeChance(atk, foe, ABILITIES.attack), 0.4);
-    foe.facing = 'north'; assert.equal(dodgeChance(atk, foe, ABILITIES.attack), 0.2);
-    foe.facing = 'east';  assert.equal(dodgeChance(atk, foe, ABILITIES.attack), 0);
+    for (const facing of ['west', 'north', 'east']) {
+        foe.facing = facing;
+        assert.equal(dodgeChance(atk, foe, ABILITIES.attack), 0.4, facing);
+    }
     assert.equal(dodgeChance(atk, foe, ABILITIES.fire), 0, 'spells are never dodged');
 });
 
-test('every unit has a 5% crit chance, gear raises it, and it never passes 40%', () => {
+test('units start with no crit chance, gear raises it, and it never passes 40%', () => {
     const plain = mk('A', 'warlord', 'player', 1, 2);
     assert.equal(plain.crit, BASE_CRIT);
-    assert.equal(critChance(plain, ABILITIES.attack), 0.05);
-    assert.equal(critChance(plain, ABILITIES.fire), 0.05, 'spells crit too');
-    assert.equal(critChance(plain, ABILITIES.heal), 0, 'heals never crit');
+    assert.equal(critChance(plain, ABILITIES.attack), 0);
+    const geared = mk('G', 'warlord', 'player', 1, 2, { crit: 5 });
+    assert.equal(critChance(geared, ABILITIES.attack), 0.05);
+    assert.equal(critChance(geared, ABILITIES.fire), 0.05, 'spells crit too');
+    assert.equal(critChance(geared, ABILITIES.heal), 0, 'heals never crit');
     assert.ok(EQUIPMENT.strikers_band.crit > 0 && EQUIPMENT.rabbits_paw.crit > 0);
     const lucky = mk('L', 'warlord', 'player', 1, 2, { crit: 999 });
     assert.equal(critChance(lucky, ABILITIES.attack), MAX_CRIT);

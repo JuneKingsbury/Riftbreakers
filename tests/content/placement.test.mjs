@@ -69,7 +69,7 @@ test('an item meant for act 4 never drops in act 1', () => {
 /** @test A relic limited to one realm is only found in runs whose act is set there. */
 test('a realm relic is only found in that realm', () => {
     // GIVEN: a common relic limited to the Wild Frontiers
-    const key = Object.keys(RELICS).find(k => RELICS[k].rarity === 'common' && RELICS[k].statMods);
+    const key = Object.keys(RELICS).find(k => RELICS[k].rarity === 'common' && !RELICS[k].retired);
     withPatched(RELICS, key, { realms: ['wild_frontiers'] }, () => {
         const pool = (run) => run._rollRelics(['common'], Object.keys(RELICS).length);
         // WHEN: runs set in different act 1 realms roll every common relic they can find

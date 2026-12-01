@@ -8,7 +8,7 @@ export const realm = {
     id: 'crystal_depths', name: 'Crystal Depths',
     blurb: 'Vast chambers coated in crystal that glows and pulses with life, the brightest part of the caverns. Its source lies at the heart of the depths.',
     look: { sky: '#18264a', mapBg: '#1d2b4c', blocks: { grass: [['crystal_floor', 3], ['stone', 1]], dirt: 'crystal_floor', wall: 'crystal' } },
-    maps: ['crystal_grotto', 'volcano_plateau', 'mountain_pass', 'ruined_temple'],
+    maps: ['crystal_grotto', 'volcano_plateau', 'mountain_pass', 'ruined_temple', 'cliff_terraces'],
 };
 
 export const encounters = {

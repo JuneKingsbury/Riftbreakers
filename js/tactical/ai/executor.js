@@ -93,6 +93,8 @@ export function beginIntent(unit, intent, battle) {
 // return its duration in ms. Returns that duration.
 export function finishIntent(unit, intent, battle, onAbility) {
     let animMs = 0;
+    // Counted here, once per turn taken (real-time battles can plan a turn twice).
+    battle.stats?.ruleFired(unit, intent.trace);
     const act = intent.act;
     let acted = false;
     if (act.kind === 'ability') {

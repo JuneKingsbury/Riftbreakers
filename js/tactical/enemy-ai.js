@@ -1,4 +1,5 @@
-import { computeMoveRange, computeAoeArea, ABILITIES, NEGATIVE_STATUSES, summonCapped } from './abilities.js';
+import { computeMoveRange, computeAoeArea, ABILITIES, NEGATIVE_STATUSES, summonCapped, supportOf } from './abilities.js';
+import { predictShove, edgeRisk } from './forced-move.js';
 import { JOB_STATS } from './data-registry.js';
 import { isDead, isConscious, isUnconscious, faceToward } from './units.js';
 import { hasLineOfSight, columnCells, posKey, parseKey } from './battle-map.js';
@@ -32,17 +33,6 @@ function isHealer(unit) {
         const ab = ABILITIES[k];
         return ab && (ab.isHeal || ab.isCure) && !ab.passive;
     });
-}
-
-// Dot product of the attack vector with the target's facing vector.
-// < -0.5 = rear attack (no evasion), > 0.5 = frontal (full evasion) — mirrors directionEvasionMod.
-function attackAngleDot(fx, fy, target) {
-    const dx = fx - target.x;
-    const dy = fy - target.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const vecs = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
-    const [fvx, fvy] = vecs[target.facing] || [0, 1];
-    return (dx / len) * fvx + (dy / len) * fvy;
 }
 
 // Score bonus for firing from elevated tiles, penalty from low ground.
@@ -154,8 +144,12 @@ function scoreAction(unit, abilityKey, targetUnit, from, battle, opponents) {
 
     let score = estDmg;
 
-    // Kill opportunity: biggest tactical priority.
-    if (estDmg >= targetUnit.hp) score *= 3.0;
+    // Kill opportunity: biggest tactical priority. A shove into a pit counts as one.
+    const shoveDist = ab.shove ?? ((ab.type === 'physical' && (ab.range ?? 1) <= 1 && !(ab.aoe > 0)) ? supportOf(unit)?.attackShove ?? 0 : 0);
+    const push = shoveDist ? predictShove(battle.map, battle.livingUnits, targetUnit, shoveDist, ab.shoveFrom === 'center' ? targetUnit : from) : null;
+    if (estDmg >= targetUnit.hp || push?.fell) score = Math.max(score, targetUnit.hp) * 3.0;
+    else if (push?.drop >= 2) score *= 1.3;
+    else if (push?.slam) score *= 1.15;
 
     // Prefer finishing off near-dead targets even without a kill (finish-off pressure).
     const hpRatio = targetUnit.hp / targetUnit.maxHp;
@@ -177,12 +171,10 @@ function scoreAction(unit, abilityKey, targetUnit, from, battle, opponents) {
         if      (ab.applyStatus === 'stun')    score *= 1.8;
         else if (ab.applyStatus === 'charm')   score *= 1.7;
         else if (ab.applyStatus === 'sleep')   score *= 1.6;
-        else if (ab.applyStatus === 'berserk') score *= 1.4;
         else if (ab.applyStatus === 'silence') score *= 1.3;
-        else if (ab.applyStatus === 'frog')    score *= 1.3;
         else if (ab.applyStatus === 'slow')    score *= 1.3;
         else if (ab.applyStatus === 'poison')  score *= 1.2;
-        else if (ab.applyStatus === 'enfeebled') score *= 1.2;
+        else if (ab.applyStatus === 'enfeebled') score *= 1.3;
         else                                   score *= 1.1;
     }
     // Silence is especially valuable against mages.
@@ -201,25 +193,21 @@ function scoreAction(unit, abilityKey, targetUnit, from, battle, opponents) {
 
     // ── Positional modifiers ──
 
-    // Flanking / rear bonus (more meaningful for physical attacks where evasion applies).
-    const dot         = attackAngleDot(fx, fy, targetUnit);
-    // dot in [-1, 1]: -1 = pure rear, +1 = pure front.
-    const angleBonus  = -dot * (ab.type === 'physical' ? 0.20 : 0.08);
-    score *= (1 + Math.max(-0.15, angleBonus));
-
     // High-ground bonus / low-ground penalty.
     score *= (1 + elevationBonus(from, targetUnit));
 
-    // Safety: penalise exposing a ranged unit to melee.
+    // Safety: penalise exposing a ranged unit to melee, and standing where a shove would
+    // send it over the edge.
     score *= (1 - Math.min(0.5, safetyPenalty(fx, fy, unit, battle.livingUnits)));
+    if (from.z != null && edgeRisk(battle.map, battle.livingUnits, unit, from)) score *= 0.7;
 
     return score;
 }
 
 // ─── Post-action facing ───────────────────────────────────────────────────────
 
-// After acting, face the most dangerous reachable opponent to maximise evasion
-// coverage. "Dangerous" = highest estimated incoming damage, weighted down for
+// After acting, face the most dangerous reachable opponent. Only for looks: facing has no
+// effect on the rules. "Dangerous" = highest estimated incoming damage, weighted down for
 // opponents who would need multiple turns to close the gap.
 function pivotTowardThreat(unit, opponents) {
     if (opponents.length === 0) return;
@@ -256,9 +244,8 @@ export function planEnemyTurn(unit, battle) {
     // Charmed units attack their own team.
     const charmed      = unit.status.includes('charm');
     const opponentTeam = charmed ? unit.team : (unit.team === 'enemy' ? 'player' : 'enemy');
-    // Hidden units (Vanish) can't be picked. A taunted unit (Taunt, Challenge) attacks its
-    // taunter while it can.
-    const visible      = living.filter(u => u.team === opponentTeam && isConscious(u) && u !== unit && !u.status.includes('hidden'));
+    // A taunted unit (Taunt, Challenge) attacks its taunter while it can.
+    const visible      = living.filter(u => u.team === opponentTeam && isConscious(u) && u !== unit);
     const taunter      = unit.status.includes('taunted') ? visible.find(u => u.id === unit._tauntedBy) : null;
     const opponents    = taunter ? [taunter] : visible;
     if (opponents.length === 0) return { move: null, act: { kind: 'wait' }, trace: [] };

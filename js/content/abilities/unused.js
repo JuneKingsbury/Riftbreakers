@@ -36,25 +36,6 @@ export const abilities = {
         desc: 'Tangling roots choke a cross-shaped patch of ground, turning it into difficult terrain.',
     },
 
-    // BERSERK — forces target into uncontrolled auto-attacks each turn
-    primal_rage: {
-        name: 'Primal Rage',
-        type: 'magic',
-        range: 3,
-        aoe: 0,
-        mpCost: 12,
-        actionCost: 45,
-        targetType: 'enemy',
-        basePower: 0,
-        element: 'nature',
-        animType: 'cast',
-        projectileColor: '#ff6600',
-        chargeTime: 0,
-        applyStatus: 'berserk',
-        statusDuration: 2,
-        desc: 'Floods the target\'s mind with primal fury. For {turns}, they can only attack the nearest foe.',
-    },
-
     focus: {
         name: 'Focus',
         type: 'physical',

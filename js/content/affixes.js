@@ -15,8 +15,8 @@
 export const AFFIXES = {
     thorned:      { name: 'Thorned', passives: ['affix_thorns'],
                     desc: 'Whoever hits it in melee takes back 30% of the damage they dealt.' },
-    shielded:     { name: 'Shielded', battleStart: [{ status: 'protect', duration: 99 }, { status: 'shell', duration: 99 }],
-                    desc: 'Has Protect and Shell all battle (takes 25% less damage) until they are removed.' },
+    shielded:     { name: 'Shielded', battleStart: [{ status: 'protect', duration: 99 }],
+                    desc: 'Has Protect all battle (takes 20% less damage) until it is removed.' },
     hasted:       { name: 'Hasted', statMods: { spd: 2 }, battleStart: [{ status: 'haste', duration: 3 }],
                     desc: '+2 SPD, and starts the battle with Haste for 3 turns.' },
     vampiric:     { name: 'Vampiric', passives: ['affix_lifesteal'],
@@ -52,7 +52,7 @@ export const abilities = {
     },
     affix_undying: {
         extends: 'providence', name: 'Undying',
-        desc: 'Once per battle, a killing blow leaves it at 1 HP.',
+        desc: 'It starts the battle Undying: the first killing blow leaves it at 1 HP.',
     },
     affix_split: {
         extends: 'brace', name: 'Splitting', trigger: 'onDown', chance: 1, oncePerBattle: true, selfStatus: null,

@@ -4,7 +4,7 @@
 // (passives like divine_ward, reflect, reraise), so treat it as a ranking
 // heuristic and never as a promise of the exact damage dealt.
 import { ABILITIES } from '../data-registry.js';
-import { getEffectiveStat, dodgeChance, critChance, CRIT_MULT } from '../abilities.js';
+import { getEffectiveStat, dodgeChance, critChance, CRIT_MULT, PROTECT_FRAC } from '../abilities.js';
 
 // Expected { damage, healing } of `source` using `abilityKey` on `target`.
 // Physical damage is weighted by hit chance. Variance is taken as 1.0.
@@ -24,12 +24,11 @@ export function estimateAbilityEffect(source, target, abilityKey, map) {
     let hitChance = 1.0;
     if (ab.type === 'physical') {
         raw = Math.max(1, getEffectiveStat(source, 'atk') * 2 - getEffectiveStat(target, 'def') * defMult) * ab.basePower * highGround;
-        if (target.status.includes('protect')) raw *= 0.75;
         hitChance = 1 - dodgeChance(source, target, ab);
     } else {
         raw = Math.max(1, getEffectiveStat(source, 'mat') * 2 - getEffectiveStat(target, 'mdf') * defMult) * ab.basePower * highGround;
-        if (target.status.includes('shell')) raw *= 0.75;
     }
+    if (target.status.includes('protect')) raw *= 1 - PROTECT_FRAC;
     // Nightmare, Catalyst: extra damage against a target with the named status.
     for (const [status, mult] of Object.entries(ab.bonusVsStatus ?? {})) if (target.status.includes(status)) raw *= mult;
     // Expected damage: critical hits add CRIT_MULT - 1 extra, as often as they happen.

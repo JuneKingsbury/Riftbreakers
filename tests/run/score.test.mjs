@@ -96,7 +96,8 @@ test('a battle counts party turns per member, and summons are neither turns nor 
     assert.equal(battle.partyTurns, 3);
     b.hp = 0;
     b.status.push('unconscious');
-    assert.deepEqual(battle.partyResult(), { partySize: 2, survivors: 1, rounds: 2 });
+    const { ruleFires, ...score } = battle.partyResult();
+    assert.deepEqual(score, { partySize: 2, survivors: 1, rounds: 2 });
 });
 
 test('a won battle on a Rift Tier run scores with that tier\'s multiplier', () => {
@@ -140,4 +141,20 @@ test('a battle settled without a result (an older caller) adds no points', () =>
     const reward = run.completeBattle(true);
     assert.equal(reward.score, null);
     assert.equal(run.score, 0);
+});
+
+test('rule fires are tallied per label over the run, and rules no longer used are dropped', async () => {
+    // GIVEN: a run state with no tallies
+    const { RunState } = await import('../../js/run/run-state.js');
+    const run = new RunState();
+
+    // WHEN: two battles end, the second after the 'Heal' rule was removed
+    run._noteRuleFires({ Ana: { rules: ['Heal', 'Attack'], fired: { Attack: 4 } } });
+    run._noteRuleFires({ Ana: { rules: ['Attack', 'Brace'], fired: { Attack: 3, Brace: 1 } } });
+
+    // THEN: each rule keeps the battles it was in and its fires
+    assert.deepEqual(run.ruleStats.Ana, {
+        Attack: { battles: 2, fired: 7 },
+        Brace: { battles: 1, fired: 1 },
+    });
 });

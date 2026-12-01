@@ -16,7 +16,7 @@ const ROW = (term, desc, color = '#ddd') =>
 // More than the map's hover line (NODE_INFO.desc) says, where there is more to say.
 const NODE_HELP = {
     elite: 'A tougher fight, led by an enemy with special traits (see the Glossary). The reward is better items and a relic.',
-    rest: 'Train to give everyone XP, or enchant one item to make it stronger (up to +2).',
+    rest: 'Train to give everyone XP, or transmute one item: pick from three others for the same slot, as good or better. The offer is set once you look, so choose the item with care.',
     recruit: 'Someone wants to join you. Pick one of the candidates. Your party can hold up to six.',
 };
 
@@ -37,22 +37,24 @@ const TABS = {
     battles: {
         label: 'Battles',
         html: () => H('Before the battle')
-            + P('The briefing tells you what you\'re up against. Then, on the deploy screen, you can move your party around the highlighted tiles. Keep fragile members at the back, away from the front line.')
+            + P('The briefing tells you what you\'re up against. Then, on the deploy screen, you can place each member on any blue tile: everything within two tiles of your side of the map. Yellow tiles are raised ground, and orange shows danger: every tile the enemy can hit on its first turn, and tiles by an edge. Keep fragile members out of the orange.')
             + H('During the battle')
             + P('Battles happen in real time. A unit acts whenever its speed gauge (CT) fills up, so faster units act more often. Numbers pop up over units as they\'re hit or healed, along with the name of each skill as it\'s used.')
             + P(`Press ${K('Space')} to pause and ${K('1')} ${K('2')} ${K('3')} to change the speed. Click a unit to see its stats and statuses, and hover over a status to find out what it does.`)
             + P('Some spells need time to charge. A bar with the spell\'s name fills up over the caster, and the spell picks its target when it finally goes off.')
-            + P('Facing matters. A unit\'s EVA (its chance to dodge) works fully against attacks from the front, half as well from the side, and not at all from behind.')
+            + P('High ground matters. Attacks from a higher tile deal 25% more damage, and tall terrain blocks shots. Placing ranged members on raised tiles at deploy pays off all fight.')
+            + P('Some skills shove. A unit shoved into a pit, a chasm, lava or void water falls out of the battle for good (bosses only teeter and get hurt). Shoved off a ledge two or more levels high, it takes fall damage; shoved into a wall or another unit, it takes a slam. At deploy, orange tiles are risky: enemies can reach them on the first turn, or they\'re one shove from an edge.')
             + H('After the battle')
             + P('The breakdown shows how much damage everyone dealt and took, skill by skill. If someone keeps going down, try better armor, a spot further back at deploy, or different tactics.')
             + H('Tactics')
-            + P('Press T on the map, or pick Tactics from the menu, to open the tactics editor. Each member checks their rules from top to bottom and does the first one that applies. The default rules update themselves as members learn skills, so you only need to write your own if you want more control.'),
+            + P('Press T on the map, or pick Tactics from the menu, to open the tactics editor. Each member checks their rules from top to bottom and does the first one that applies. The default rules update themselves as members learn skills, so you only need to write your own if you want more control.')
+            + P('Stances are the quick way to steer the default rules. Pick one per member, in the party menu or at deploy: Balanced plays to the class, Aggressive goes straight in, Guardian protects the group, Support heals and buffs first, and Skirmisher picks off the weakest from range. A member with custom tactics follows those instead.'),
     },
     growth: {
         label: 'Growth',
         html: () => H('Levels and skill points')
             + P('Winning battles earns XP, and every level brings a skill point (SP). Spend them in the Party menu (P) to learn new skills from a class\'s tree, or to upgrade ones you already have to rank II and III.')
-            + P('With build focus on, members follow a suggested build and spend their points for you. If you\'d rather plan it yourself, Skill Plans in Settings let you set up your own build for each class.')
+            + P('Each member follows a suggested build and spends their points for you, or you can switch them to Manual in the Party menu and buy skills yourself. Under every skill you haven\'t learned, "Will now" shows what that member will start doing in battle once they have it.')
             + H('Promotion')
             + P(`At level ${PROMOTION_LEVEL}, each member can promote into one of two Tier 2 classes from the Party menu. It's free, and they keep every skill they've learned.`)
             + H('Equipment')

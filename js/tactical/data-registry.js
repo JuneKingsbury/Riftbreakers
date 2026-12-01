@@ -34,7 +34,8 @@ function buildTable(rawData, templates = {}) {
 export const ABILITIES = buildTable(ABILITY_DATA, ABILITY_TEMPLATES);
 
 // Every unit's critical hit chance, in percent, before gear (see critChance in abilities.js).
-export const BASE_CRIT = 5;
+// None: critical hits come only from gear and skills, so they're a choice, not background noise.
+export const BASE_CRIT = 0;
 // MP every unit with an MP pool recovers at the start of each of its turns, before gear.
 export const BASE_MP_REGEN = 3;
 

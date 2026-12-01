@@ -24,6 +24,69 @@ export class BattleStats {
         this.byUnit = new Map();
         /** Every unit seen, by id, so summons can be traced to their summoner. */
         this._units = new Map();
+        /** Tactics rules that fired, by unit id: { [ruleId]: { label, count } }. */
+        this.rules = new Map();
+        /** Knockouts prevented: [{ unitId, byId, kind }] (kind: 'undying', 'reaction', 'revive'). */
+        this.saves = [];
+        /** Each team's biggest single hit: { [team]: { sourceId, targetId, amount, key } }. */
+        this.topHits = {};
+        /** Damage dealt from higher ground, by the id of the unit it's credited to. */
+        this.highGround = new Map();
+        /** Units that fell off the map: [{ unitId, byId }]. */
+        this.falls = [];
+    }
+
+    /** The tactics rules in a turn's trace (script-runtime.js runScript) fired for `unit`. */
+    ruleFired(unit, trace) {
+        if (!unit || !trace?.length) return;
+        let byRule = this.rules.get(unit.id);
+        if (!byRule) { byRule = {}; this.rules.set(unit.id, byRule); }
+        for (const t of trace) {
+            if (t.ruleId == null) continue;
+            const r = (byRule[t.ruleId] ??= { label: t.label, count: 0 });
+            r.count += 1;
+        }
+    }
+
+    /**
+     * Rule fire counts for `unit`, by rule label: { [label]: count }. Labels, not ids: the
+     * automatic behavior renumbers its rules whenever a member learns a skill.
+     */
+    ruleCounts(unit) {
+        const out = {};
+        for (const r of Object.values(this.rules.get(unit?.id) ?? {})) out[r.label] = (out[r.label] ?? 0) + r.count;
+        return out;
+    }
+
+    /** `unit` was kept from going down (or brought back) by `by` (itself for Undying). */
+    saved(unit, by, kind) {
+        if (!unit) return;
+        this._units.set(unit.id, unit);
+        if (by) this._units.set(by.id, by);
+        this.saves.push({ unitId: unit.id, byId: by?.id ?? unit.id, kind });
+    }
+
+    /** `target` fell off the map, pushed by `by`. */
+    fell(target, by) {
+        if (!target) return;
+        this.falls.push({ unitId: target.id, byId: by?.id ?? null });
+    }
+
+    /** One hit, for the biggest-hit and high-ground lines. `amount` is HP actually lost. */
+    hit(source, target, amount, key, { fromAbove = false } = {}) {
+        if (!(amount > 0) || !source || !target) return;
+        const owner = this._owner(source);
+        if (!owner || owner.team === this._owner(target)?.team) return;
+        const top = this.topHits[owner.team];
+        if (!top || amount > top.amount) {
+            this.topHits[owner.team] = { sourceId: owner.id, targetId: target.id, amount, key };
+        }
+        if (fromAbove) this.highGround.set(owner.id, (this.highGround.get(owner.id) ?? 0) + amount);
+    }
+
+    /** A unit seen in the fight, by id. */
+    unit(id) {
+        return this._units.get(id) ?? null;
     }
 
     /** Registers units so their ids resolve, and their summoners. Safe to call repeatedly. */

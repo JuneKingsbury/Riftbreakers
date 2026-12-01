@@ -77,8 +77,8 @@ export const abilities = {
         basePower: 0.6,
         projectileColor: '#3344aa',
         chargeTime: 30,
-        applyStatus: 'slow', statusDuration: 2,
-        desc: 'Collapses a pocket of space into crushing weight. Damages every enemy inside and slows them for {turns}.',
+        applyStatus: 'slow', statusDuration: 2, shove: -1, shoveFrom: 'center',
+        desc: 'Collapses a pocket of space into crushing weight. Damages every enemy inside, drags them a tile toward the centre and slows them for {turns}.',
     },
 
     phase_shift: {

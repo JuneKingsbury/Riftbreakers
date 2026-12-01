@@ -72,12 +72,12 @@ test('lingering statuses wear a badge with the turns left; stat changes get one 
     assert.deepEqual(statusBadges({ status: [] }), []);
 });
 
-test('Protect, Shell and Defend ring the HP bar; the teams\' bars differ; most statuses trickle particles', () => {
-    assert.equal(wardColors({ status: ['protect', 'shell', 'poison'] }).length, 2);
+test('Protect and Defend ring the HP bar; the teams\' bars differ; most statuses trickle particles', () => {
+    assert.equal(wardColors({ status: ['protect', 'defend', 'poison'] }).length, 2);
     assert.equal(wardColors({ status: ['defend'] }).length, 1);
     assert.deepEqual(wardColors({ status: ['haste'] }), []);
     assert.notEqual(HP_BAR_COLORS.player, HP_BAR_COLORS.enemy);
-    for (const s of ['poison', 'slow', 'stun', 'regen', 'protect', 'shell', 'doom']) assert.ok(statusAura(s)?.every > 0, s);
+    for (const s of ['poison', 'slow', 'stun', 'regen', 'protect', 'slipped', 'doom']) assert.ok(statusAura(s)?.every > 0, s);
     assert.equal(statusAura('no_such_status'), null);
 });
 

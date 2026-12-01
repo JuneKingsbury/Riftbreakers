@@ -4,7 +4,7 @@
 // tryReaction and tryAllyReactions after every resolved hit; the reaction's own
 // results go back through _applyResult flagged as reactions, so a counter can
 // never trigger another counter.
-import { ABILITIES, resolveAbility, inflictStatus, cleanseStatuses, passivesOf, NEGATIVE_STATUSES } from './abilities.js';
+import { ABILITIES, downTimer, resolveAbility, inflictStatus, cleanseStatuses, passivesOf, NEGATIVE_STATUSES } from './abilities.js';
 import { isConscious, isDead, isUnconscious, createUnit } from './units.js';
 import { JOB_STATS } from './data-registry.js';
 import { columnCells, posKey } from './battle-map.js';
@@ -81,7 +81,7 @@ function dealDamage(battle, target, amt, reactor, key) {
     battle._spawnFloat(target, `-${amt}`, '#f88');
     if (target.hp === 0 && !isUnconscious(target) && !isDead(target)) {
         target.status.push('unconscious');
-        target.deathTimer = 3;
+        target.deathTimer = downTimer(target);
         battle.logMsg(`${target.name} is knocked unconscious!`);
         battle._onDown?.(target, reactor);
     }
@@ -229,6 +229,7 @@ function tryAllyReaction(battle, reactor, key, victim, result, attacker) {
         victim.status = victim.status.filter(s => s !== 'unconscious');
         battle.logMsg(`${reactor.name} holds ${victim.name}'s soul in place!`);
         battle._spawnFloat(victim, 'Saved!', '#bbffcc');
+        battle.stats?.saved(victim, reactor, 'reaction');
     }
     if (share > 0) {
         reactor.hp -= share;
@@ -275,6 +276,7 @@ export function tryDownReactions(battle, unit, source) {
                 battle.stats?.heal(unit, unit, unit.hp, key);
                 unit.status = unit.status.filter(s => s !== 'unconscious');
                 battle.logMsg(`${unit.name} rises again!`);
+                battle.stats?.saved(unit, unit, 'undying');
                 battle._spawnFloat(unit, `+${unit.hp}`, '#8f8');
                 battle._emit?.('revive', { source: unit, target: unit, amount: unit.hp, ability: key });
             }

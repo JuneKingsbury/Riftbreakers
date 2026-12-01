@@ -55,8 +55,8 @@ export const abilities = {
 
     bulwark_bash: {
         extends: 'attack', name: 'Bulwark Bash', basePower: 1.1, mpCost: 8, actionCost: 45,
-        applyStatus: 'stun', statusDuration: 1,
-        desc: 'A blow with the shield\'s rim. Deals damage and stuns the target for {turns}.',
+        applyStatus: 'stun', statusDuration: 1, shove: 1,
+        desc: 'A blow with the shield\'s rim. Deals damage, shoves the target back a tile and stuns it for {turns}.',
     },
 
     interpose: {

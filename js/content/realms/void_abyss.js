@@ -8,7 +8,7 @@ export const realm = {
     id: 'void_abyss', name: 'Sunken Abyss',
     blurb: 'An underground ocean dotted with rocky islands, lit by spectral shades. Bug-like creatures thrive in the ramshackle homes of the isles.',
     look: { sky: '#101a2a', mapBg: '#16213a', blocks: { grass: [['sand', 1], ['stone', 2]], dirt: 'planks', wall: 'abyss_wall', water: 'void_water' } },
-    maps: ['sunken_isles', 'river_ford', 'volcano_plateau'],
+    maps: ['sunken_isles', 'river_ford', 'volcano_plateau', 'rift_bridges'],
     bosses: ['boss_gloom_sentinel', 'boss_oblivion_sovereign'],
     // Realms whose fights and events this realm also fields, retuned for its act. Keep the
     // order: seeded runs pick fights from the combined list by position.

@@ -66,7 +66,7 @@ export const abilities = {
         targetType: 'all', basePower: 0, element: 'alchemy', animType: 'cast',
         projectileColor: '#aaaaaa', chargeTime: 0, requiresLos: false,
         applyStatus: 'slipped', statusDuration: 3,
-        desc: 'A cloud of smoke. For {turns}, everyone inside, on both sides, dodges the next physical attack against them.',
+        desc: 'A cloud of smoke. For {turns}, everyone inside, on both sides, dodges the next attack against them.',
     },
 
     quicksilver: {

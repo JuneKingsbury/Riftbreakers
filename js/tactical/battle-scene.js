@@ -1,6 +1,7 @@
 import { loadMapData, posKey } from './battle-map.js';
 import { Sound } from '../audio/sound.js';
 import { battleMusic, battleEndSting, abilitySound, battleEventSound, battleOpensWithAlert, downSound, downChanges } from '../audio/game-sounds.js';
+import { hasEdges } from './forced-move.js';
 import { coachTip } from '../ui/coach.js';
 import { pickRealmMap, realmLook } from '../run/data/realms.js';
 import { TacticalBattle, STATES } from './battle.js';
@@ -112,7 +113,8 @@ export class BattleScene {
         this._ui.setActionHandler((action, key) => this._handleAction(action, key));
         this._ui.setPlaybackHandler((ctl, value) => this._handlePlayback(ctl, value));
 
-        if (!this._manualControl) coachTip('battle');
+        // One tip at a time: the battle tip first, then (on a later fight) the edges one.
+        if (!this._manualControl && !coachTip('battle') && hasEdges(this._battle.map)) coachTip('hazards');
         // Without manual control every player unit is auto-controlled from the start.
         if (!this._manualControl) {
             for (const u of units) if (u.team === 'player') this._autoUnits.add(u.id);

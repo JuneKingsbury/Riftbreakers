@@ -98,6 +98,69 @@ export function breakdownHtml(stats, team, open) {
     return html;
 }
 
+// ---- Key moments: what decided the fight, in a few lines ----
+
+const SAVE_WORDS = { revive: 'revived', reaction: 'kept up', undying: 'refused to fall' };
+
+/**
+ * Up to five lines on what decided the fight, for the player's side: the biggest hit, knockouts
+ * prevented, falls, the share of damage dealt from high ground, and each member's best skill.
+ * Returns [] when nothing stands out. Each line: { icon, text }.
+ * @param {import('./battle-stats.js').BattleStats} stats
+ */
+export function keyMoments(stats, team = 'player') {
+    const name = id => stats.unit(id)?.name ?? '?';
+    const onTeam = id => stats.unit(id)?.team === team;
+    const lines = [];
+
+    const top = stats.topHits[team];
+    if (top) {
+        lines.push({ icon: '⚔', text: `Biggest hit: ${name(top.sourceId)}'s ${sourceName(top.key)} for ${top.amount} on ${name(top.targetId)}.` });
+    }
+
+    const saves = stats.saves.filter(s => onTeam(s.unitId));
+    if (saves.length) {
+        const parts = saves.slice(0, 3).map(s => s.byId === s.unitId
+            ? `${name(s.unitId)} ${SAVE_WORDS.undying}`
+            : `${name(s.byId)} ${SAVE_WORDS[s.kind] ?? 'saved'} ${name(s.unitId)}`);
+        lines.push({ icon: '✚', text: `${saves.length === 1 ? 'Knockout prevented' : `${saves.length} knockouts prevented`}: ${parts.join(', ')}${saves.length > 3 ? '…' : ''}.` });
+    }
+
+    const pushed = stats.falls.filter(f => f.byId != null && onTeam(f.byId) && !onTeam(f.unitId));
+    const lost = stats.falls.filter(f => onTeam(f.unitId));
+    if (pushed.length) lines.push({ icon: '▼', text: `${pushed.length === 1 ? `${name(pushed[0].byId)} shoved ${name(pushed[0].unitId)}` : `${pushed.length} enemies were shoved`} off the edge.` });
+    if (lost.length) lines.push({ icon: '▼', text: `${lost.map(f => name(f.unitId)).join(', ')} fell off the edge.` });
+
+    const rows = stats.rows(team);
+    const dealt = rows.reduce((s, r) => s + r.dealt, 0);
+    const above = [...stats.highGround].filter(([id]) => onTeam(id)).reduce((s, [, v]) => s + v, 0);
+    if (dealt > 0 && above / dealt >= 0.15) {
+        lines.push({ icon: '▲', text: `${Math.round(above / dealt * 100)}% of your damage came from high ground (+25%).` });
+    }
+
+    // Each member's standout skill: the one that did the most, if it isn't a plain attack.
+    const best = rows.map(r => ({ r, a: r.abilities.find(a => a.key !== 'attack' && !a.key.startsWith('status:')) }))
+        .filter(x => x.a && (x.a.dealt + x.a.healed) >= 0.3 * Math.max(1, x.r.dealt + x.r.healed))
+        .sort((x, y) => (y.a.dealt + y.a.healed) - (x.a.dealt + x.a.healed));
+    for (const { r, a } of best) {
+        if (lines.length >= 5) break;
+        const what = a.healed > a.dealt ? `${a.healed} healing` : `${a.dealt} damage${a.kos ? `, ${a.kos} KO${a.kos > 1 ? 's' : ''}` : ''}`;
+        lines.push({ icon: '★', text: `${r.name}'s ${sourceName(a.key)}: ${what}.` });
+    }
+    return lines.slice(0, 5);
+}
+
+/** The key moments panel's HTML, or '' when there's nothing to say. */
+export function keyMomentsHtml(stats, team = 'player') {
+    const lines = keyMoments(stats, team);
+    if (!lines.length) return '';
+    return `<div style="background:${SURFACE};border:1px solid #2a2a40;border-radius:6px;padding:8px 10px;margin-top:10px;
+        width:min(560px,92vw);text-align:left;box-sizing:border-box;">
+        <div style="color:${INK};font-size:12px;font-weight:bold;margin-bottom:4px;">Key moments</div>
+        ${lines.map(l => `<div style="font-size:11px;line-height:1.6;color:${INK_DIM};"><span style="color:#fc8;display:inline-block;width:16px;">${l.icon}</span>${esc(l.text)}</div>`).join('')}
+    </div>`;
+}
+
 /**
  * Shows the breakdown in `el` and keeps it interactive (team toggle, rows that open).
  * @param {HTMLElement} el

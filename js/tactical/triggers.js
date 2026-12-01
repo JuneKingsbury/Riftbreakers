@@ -10,6 +10,7 @@
 //   status   { status, duration } given to the unit
 //   healPct  heal the unit this fraction of its max HP
 //   mp       MP restored
+//   ct       CT (turn gauge) gained, up to full
 //   buffs    [{ stat, value, duration }] for the unit, refreshed rather than stacked
 //   text     floating text (default: the label)
 //   label    who it comes from, for the log and the battle breakdown (e.g. the relic's name)
@@ -47,6 +48,7 @@ function applyEffects(battle, unit, t, fx, key) {
         }
     }
     if (fx.mp) unit.mp = Math.min(unit.maxMp, unit.mp + fx.mp);
+    if (fx.ct) unit.ct = Math.min(100, (unit.ct ?? 0) + fx.ct);
     if (fx.buffs?.length) {
         const tag = `trigger:${t.id}`;
         unit.buffs = (unit.buffs || []).filter(b => b.key !== tag);

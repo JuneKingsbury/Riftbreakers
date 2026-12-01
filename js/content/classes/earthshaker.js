@@ -6,8 +6,8 @@ export const key = 'earthshaker';
 
 export const job = {
     equipmentExpansions: { weapon: ['magic'] },
-    maxHp: 56, maxMp: 32,
-    spd: 7, atk: 10, def: 9, mat: 13, mdf: 8,
+    maxHp: 70, maxMp: 32,
+    spd: 7, atk: 10, def: 12, mat: 13, mdf: 9,
     move: 3, eva: 10,
     skillsetName: 'Geomancy',
     tier: 2,

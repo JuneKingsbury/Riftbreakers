@@ -82,7 +82,7 @@ export const abilities = {
         desc: 'Blesses an ally against death. For {turns}, the next blow that would knock them out leaves them at 1 HP instead.',
     },
 
-    // FROG — cripple target stats
+    // WEAKEN — cripple target stats
     hexform: {
         name: 'Hexform',
         type: 'magic',
@@ -96,9 +96,9 @@ export const abilities = {
         animType: 'cast',
         projectileColor: '#55cc33',
         chargeTime: 0,
-        applyStatus: 'frog',
-        statusDuration: 2,
-        desc: 'Twists the target into a frog for {turns}. Their ATK and MAT drop by 60% and their DEF by half.',
+        applyStatus: 'enfeebled',
+        statusDuration: 3,
+        desc: 'Twists the target into a frog for {turns}: Weaken, so their ATK and MAT drop by 25%.',
     },
 
     // REFLECT — bounce incoming magic back at the caster

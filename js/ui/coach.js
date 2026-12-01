@@ -7,7 +7,8 @@ import { FONT, esc } from '../run/ui-kit.js';
 export const COACH_TIPS = {
     map: ['The act map', 'Choose a glowing spot to travel there. Battles give XP and items, elites drop relics, and the boss waits at the top. Press H whenever you want the How to Play guide.'],
     briefing: ['Hands off', 'Your party fights on its own, with each member following their tactics. What you control is everything before the fight: skills, gear and where everyone stands. Win, and everyone heals back to full.'],
-    deploy: ['Deploy your party', 'Pick a member, then a highlighted tile to move them there. Fragile members are safer at the back. Start the battle whenever you\'re ready.'],
+    deploy: ['Deploy your party', 'Pick a member, then any blue tile to move them there. Yellow tiles are raised (+25% damage); orange ones are dangerous: enemies can reach them on their first turn, or they sit by an edge. Fragile members are safer at the back. The buttons under each member set their stance: Aggressive, Guardian, Support or Skirmisher. Start the battle whenever you\'re ready.'],
+    hazards: ['Mind the edges', 'This battlefield has pits or sheer drops. Shoves from skills like Stone Fist (and from some enemies) can knock a unit over the edge: into a pit is out of the battle, off a high ledge hurts. Keep fragile members back from the edge.'],
     battle: ['Watching the battle', 'Press Space to pause, or 1, 2 and 3 to change the speed. Click any unit to check its stats, and hover over a status to see what it does.'],
     reward: ['Spoils', 'Pick one item to keep. A green up-arrow indicates that an item is a strict upgrade for one of your party members. Choose wisely!'],
 };

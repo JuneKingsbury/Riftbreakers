@@ -98,7 +98,8 @@ export const abilities = {
         name: 'Stone Fist',
         actionCost: 45,
         basePower: 1.35,
-        desc: 'Your fist turns to granite mid-swing. A crushing blow.',
+        shove: 1,
+        desc: 'Your fist turns to granite mid-swing. A crushing blow that shoves the target back a tile: off a ledge, into a wall, or over the edge.',
     },
 
     calcify: {

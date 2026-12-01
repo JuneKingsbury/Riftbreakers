@@ -5,7 +5,7 @@ import { QuadBatch, buildTerrainMesh, updateTerrainFx, terrainSignature, decodeO
 import { STATES } from './battle.js';
 import { ABILITIES } from './abilities.js';
 import { getEntityRenderPos, isEntityMoving } from '../systems/movement-lerp.js';
-import { isAlive, isUnconscious, facingForStep } from './units.js';
+import { isAlive, isUnconscious } from './units.js';
 import { viewState } from './view-state.js';
 import { UnitSprites } from './unit-sprites.js';
 import { BattleFx } from './battle-fx.js';
@@ -39,7 +39,6 @@ const DEFAULT_SKY = 0x161a26;
 const PAN_SPEED = 6;             // tiles per second at tileSize 48
 const CAMERA_DISTANCE = 60;
 const ROTATE_EASE_MS = 70;
-const FACING_TWEEN_MS = 180;
 // Unit motion for reactions, after Rifthold's expedition view (durations at 1x speed).
 const RECOIL_MS = 260;     // knocked back from a hit, squashed and tilted
 const DODGE_MS = 240;      // a quick hop when an attack misses
@@ -111,7 +110,6 @@ const AREA_KINDS = {
 };
 const NAME_MIN_TILE_SIZE = 34;   // below this zoom, only the acting unit shows a name
 
-const FACING_DIR = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
 
 // Highlight appearance, grouped by opacity because each instanced mesh has one opacity.
 const HIGHLIGHTS = {
@@ -279,9 +277,6 @@ export class BattleView3D {
         });
         this._shadowGeo = new THREE.CircleGeometry(0.34, 20);
         this._shadowMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
-        this._arrowGeo = new THREE.BufferGeometry();
-        this._arrowGeo.setAttribute('position', new THREE.Float32BufferAttribute([0.2, 0, 0, -0.12, 0, 0.15, -0.12, 0, -0.15], 3));
-        this._arrowGeo.setIndex([0, 2, 1]);
 
         this._buildHighlights();
         this._buildCompass();
@@ -743,7 +738,6 @@ export class BattleView3D {
         this._ownedTextures.clear();
         this._shadowGeo.dispose();
         this._shadowMat.dispose();
-        this._arrowGeo.dispose();
         this._glowTexture.dispose();
         this.fx.dispose();
         this.renderer.dispose();
@@ -1102,12 +1096,6 @@ export class BattleView3D {
         shadow.renderOrder = 3;
         this.scene.add(shadow);
 
-        const arrow = new THREE.Mesh(this._arrowGeo, new THREE.MeshBasicMaterial({
-            color: unit.team === 'player' ? 0x99ddff : 0xff8888, depthTest: false, transparent: true, opacity: 0.95, side: THREE.DoubleSide,
-        }));
-        arrow.renderOrder = 30;
-        this.scene.add(arrow);
-
         const tag = document.createElement('div');
         tag.className = 'tac3d-tag';
         tag.innerHTML = `<div class="tac3d-doom" style="display:none"></div>`
@@ -1118,7 +1106,7 @@ export class BattleView3D {
         this.overlay.appendChild(tag);
 
         return {
-            sprite, ghost, outline, flash, shadow, arrow, tag,
+            sprite, ghost, outline, flash, shadow, tag,
             els: {
                 cname: tag.querySelector('.tac3d-cname'),
                 doom: tag.querySelector('.tac3d-doom'),
@@ -1141,8 +1129,6 @@ export class BattleView3D {
     _disposeUnitView(uv) {
         for (const s of [uv.sprite, uv.ghost, uv.outline, uv.flash]) { this.scene.remove(s); s.material.dispose(); }
         this.scene.remove(uv.shadow);
-        this.scene.remove(uv.arrow);
-        uv.arrow.material.dispose();
         uv.texture?.dispose();
         uv.outlineTexture?.dispose();
         uv.tag.remove();
@@ -1252,7 +1238,7 @@ export class BattleView3D {
                 : Math.min(1, Math.max(0, (now - vs.deadAt - TOPPLE_MS / this._timeScale) / (VANISH_MS / this._timeScale)));
             const shown = alive || vanish < 1;
             uv.sprite.visible = uv.ghost.visible = shown;
-            uv.shadow.visible = uv.arrow.visible = alive;
+            uv.shadow.visible = alive;
             uv.tag.style.display = alive ? '' : 'none';
             if (!shown) { uv.outline.visible = false; uv.flash.visible = false; continue; }
 
@@ -1269,8 +1255,8 @@ export class BattleView3D {
             for (const m of [uv.sprite.material, uv.ghost.material]) {
                 if (m.map !== uv.texture) { m.map = uv.texture; m.needsUpdate = true; }
             }
-            // Grey when down; a cold blue cast while slowed; faded and dim while hidden.
-            const tint = ko ? 0x777777 : unit.status.includes('hidden') ? 0x7f86a8
+            // Grey when down; a cold blue cast while slowed; faded and dim while veiled.
+            const tint = ko ? 0x777777 : unit.status.includes('slipped') ? 0x9aa2c4
                 : unit.status.includes('slow') ? 0xc4d8ff : 0xffffff;
             uv.sprite.material.color.setHex(tint);
             uv.ghost.material.color.setHex(tint);
@@ -1358,29 +1344,8 @@ export class BattleView3D {
                 } else uv.outline.visible = false;
             }
 
-            // Ground contact: blob shadow and facing arrow.
+            // Ground contact: a blob shadow. (Facing has no effect on the rules, so it isn't drawn.)
             uv.shadow.position.set(pose.x, pose.y + 0.02, pose.z);
-            // While walking, point along the current step. This is display only: the unit's
-            // real facing was already settled by the movement logic.
-            let facingName = unit.facing;
-            if (moving && vs.prevX != null && vs.vizX != null) {
-                facingName = facingForStep(vs.vizX - vs.prevX, vs.vizY - vs.prevY) || facingName;
-            }
-            const f = FACING_DIR[facingName] || FACING_DIR.south;
-            let angle = Math.atan2(-f[1], f[0]);
-            if (!moving && vs.prevFacing && vs.facingChangeAt) {
-                const t = (now - vs.facingChangeAt) / FACING_TWEEN_MS;
-                if (t < 1) {
-                    const pf = FACING_DIR[vs.prevFacing] || f;
-                    const from = Math.atan2(-pf[1], pf[0]);
-                    let d = angle - from;
-                    d = Math.atan2(Math.sin(d), Math.cos(d));
-                    angle = from + d * (t * (2 - t));
-                } else vs.prevFacing = null;
-            }
-            uv.arrow.rotation.y = angle;
-            uv.arrow.position.set(pose.x + Math.cos(angle) * 0.42, pose.y + 0.04, pose.z - Math.sin(angle) * 0.42);
-            uv.arrow.material.opacity = ko ? 0.4 : 0.95;
 
             // A unit lying down has its head near the ground, so its tag comes down too.
             const tagHeight = sh / Math.cos(PITCH) * (1 - 0.6 * lie) + 0.05;

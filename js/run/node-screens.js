@@ -5,6 +5,7 @@ import { canOfferEquip, autoEquip, strictUpgradeFor } from './equip-options.js';
 import { autoEquipEnabled, setGameSetting } from './game-settings.js';
 import { showEquipPicker } from '../ui/equip-picker.js';
 import { RELICS } from './data/relics.js';
+import { rosterThreats, THREATS } from './scouting.js';
 import { runWon } from './profile.js';
 import { AFFIXES, knownAffixes, affixedName } from './data/affixes.js';
 import { REALMS } from './data/realms.js';
@@ -14,7 +15,7 @@ import { pointsToSpend, spendsAutomatically } from './builds.js';
 import { loadPlans } from './skill-plans.js';
 import { JOB_DATA } from '../content/jobs.js';
 import { MAX_PARTY } from './run-state.js';
-import { EQUIPMENT, EQUIP_FIELDS, EQUIP_STAT_KEYS, canEnchant, enchantedKey, enchantLevel, MAX_ENCHANT } from '../tactical/data/equipment.js';
+import { EQUIPMENT, EQUIP_FIELDS, EQUIP_STAT_KEYS } from '../tactical/data/equipment.js';
 import {
     BTN, BTN_DISABLED, BTN_GOOD, BTN_GOLD, BTN_DANGER, GLOW, RARITY_COLOR, esc, jobLabel, jobDesc,
     abilityName, itemTitle, itemSummary, itemIconHtml, upgradeArrowHtml, portraitHtml, drawSprites,
@@ -26,12 +27,12 @@ const H1 = (t, color = '#ffcc44') => `<div style="color:${color};font-weight:bol
 const SUB = (t) => `<div style="color:#999;font-size:11px;line-height:1.6;margin-bottom:12px;">${t}</div>`;
 const SECTION = (t) => `<div style="color:#fc8;font-size:10px;text-transform:uppercase;margin:12px 0 5px;">${t}</div>`;
 
-// What enchanting an item changes: "ATK 8 → 10, HP 20 → 24".
-function enchantPreview(key) {
-    const a = EQUIPMENT[key], b = EQUIPMENT[enchantedKey(key, enchantLevel(key) + 1)];
-    const label = { maxHp: 'HP', maxMp: 'MP' };
+// What swapping item `from` for `to` changes: "ATK 8 → 10, HP 20 → 0". Green up, red down.
+function swapPreview(from, to) {
+    const a = EQUIPMENT[from], b = EQUIPMENT[to];
+    const label = { maxHp: 'HP', maxMp: 'MP', mpRegen: 'MP/turn' };
     return EQUIP_STAT_KEYS.filter(s => (b[s] || 0) !== (a[s] || 0))
-        .map(s => `${(label[s] || s).toUpperCase()} ${a[s] || 0} → ${b[s]}`).join(', ');
+        .map(s => `<span style="color:${(b[s] || 0) > (a[s] || 0) ? '#8e8' : '#e88'};">${(label[s] || s).toUpperCase()} ${a[s] || 0} → ${b[s] || 0}</span>`).join(', ');
 }
 
 function relicHtml(key) {
@@ -187,6 +188,13 @@ export class NodeScreens {
             html += `<div style="font-size:11px;margin:0 0 3px 10px;"><span style="color:#fb6;">✦ ${esc(AFFIXES[k].name)}:</span>
                 <span style="color:#aaa;">${esc(AFFIXES[k].desc)}</span></div>`;
         }
+        // Scouting: what this fight brings, and how stances and deploy can answer it.
+        const threats = rosterThreats(enc.roster);
+        if (threats.length) {
+            html += SECTION('Scouting');
+            for (const t of threats) html += `<div style="color:#cba;font-size:11px;line-height:1.5;margin-bottom:2px;">• ${esc(THREATS[t].advice)}</div>`;
+            html += `<div style="color:#778;font-size:10px;margin-top:3px;">Set stances in the Party menu or at deploy.</div>`;
+        }
         html += SECTION('Your party');
         for (const m of this.run.party) {
             const hp = this.run.hp(m), max = this.run.maxHp(m);
@@ -215,7 +223,7 @@ export class NodeScreens {
             html += `<div data-tip="${esc(SCORE_TIP)}" style="color:#9cf;margin-bottom:4px;">+${p.score.points} score
                 <span style="color:#778;font-size:10px;">${esc(scoreLine(p.score))}</span></div>`;
         }
-        html += `<div style="color:#8c8;font-size:11px;margin-bottom:6px;">${run.party.map(m => `${esc(m.name)} +${p.xp[m.name] ?? 0} XP${p.levelUps?.[m.name] ? ` <span style="color:#fd4;">→ Lv ${m.level}!</span>` : ''}`).join(' · ')}</div>`;
+        html += `<div style="color:#8c8;font-size:11px;margin-bottom:6px;">${run.party.map(m => `${esc(m.name)} +${p.xp[m.name] ?? 0} XP${p.levelUps?.[m.name] ? ` <button data-levelup="${esc(m.name)}" title="See what ${esc(m.name)} can learn now" style="background:none;border:none;padding:0;font:inherit;color:#fd4;cursor:pointer;text-decoration:underline;">→ Lv ${m.level}!</button>` : ''}`).join(' · ')}</div>`;
 
         // Once a reward is taken, the pick is highlighted and the others are grayed out, so it's
         // clear the choice registered.
@@ -259,6 +267,7 @@ export class NodeScreens {
         this._show(html, (on) => {
             this._wireParty(on);
             this._wireEquip(on);
+            on('[data-levelup]', (el) => this.hooks.openParty(() => this.show(), el.dataset.levelup));
             on('[data-item]', (el) => {
                 const key = el.dataset.item;
                 const ok = run.claimRewardItem(key);
@@ -386,35 +395,49 @@ export class NodeScreens {
             return;
         }
         const wounded = run.party.some(m => m.hp != null);
-        html += SUB(`Train the party or enchant one item.${wounded ? ' Either choice also tends your wounds.' : ''}`);
+        html += SUB(`Train the party, or transmute one item into something new.${wounded ? ' Either choice also tends your wounds.' : ''}`);
         html += `<button data-rest style="${BTN}${BTN_GOOD}">♨ Train: everyone gains ${run.options.drillXp} XP</button>`;
         const xp = run.options.enchantXp ?? (run.options.trainXp ? 25 : 0);
-        html += SECTION(`Enchant: one item gains a level, up to +${MAX_ENCHANT}${xp ? `. Everyone gains ${xp} XP` : ''}`);
-        const choices = [];
-        // Each row says who wears the item (and their class), so it's easy to see which enchant
-        // helps someone right away. Worn gear comes first, by member; then the bag.
-        const itemRow = (key, where, wearer) => {
-            const i = choices.push(where) - 1;
-            const ok = canEnchant(key);
-            const tag = wearer
-                ? `<span style="color:#9df;font-size:10px;white-space:nowrap;">Worn by <span style="color:${wearer.appearance?.nameColor || '#cfe'};">${esc(wearer.name)}</span> (${esc(jobLabel(wearer.job))})</span>`
-                : `<span style="color:#777;font-size:10px;white-space:nowrap;">In the bag</span>`;
-            return `<button data-enchant="${i}" ${ok ? '' : 'disabled'} style="${BTN}display:flex;gap:8px;align-items:center;${ok ? '' : BTN_DISABLED}">${itemIconHtml(key)}
-                <span style="flex:1;">${itemTitle(key)}<br>
-                <span style="color:${ok ? '#d9a6ff' : '#666'};font-size:10px;">${ok ? esc(enchantPreview(key)) : `+${MAX_ENCHANT} (max)`}</span></span>
-                ${tag}</button>`;
-        };
-        let rows = '';
-        for (const m of run.party) {
-            for (const field of EQUIP_FIELDS) {
-                const key = m.appearance?.[field];
-                if (key && EQUIPMENT[key]) rows += itemRow(key, { member: m.name, field }, m);
+        const offer = p.transmute;
+        if (offer) {
+            // The offer is fixed once made: pick one of these, or train instead.
+            const wearer = offer.where.member != null ? run.member(offer.where.member) : null;
+            html += SECTION(`Transmute ${wearer ? `${esc(wearer.name)}'s` : 'your'} ${esc(EQUIPMENT[offer.from]?.name ?? offer.from)} into one of these${xp ? `. Everyone gains ${xp} XP` : ''}`);
+            html += `<div style="display:flex;gap:8px;align-items:center;margin-bottom:6px;color:#999;font-size:10px;">${itemIconHtml(offer.from)}<span>Now: ${itemTitle(offer.from)}<br>${esc(itemSummary(offer.from))}</span></div>`;
+            offer.choices.forEach((key, i) => {
+                const ups = strictUpgradeFor(run, key);
+                html += `<button data-transmute="${i}" style="${BTN}display:flex;gap:8px;align-items:center;">${itemIconHtml(key)}
+                    <span style="flex:1;">${itemTitle(key)}<br><span style="font-size:10px;">${swapPreview(offer.from, key) || '<span style="color:#888;">same stats</span>'}</span>
+                    <br><span style="color:#778;font-size:10px;">${esc(itemSummary(key))}</span></span>${upgradeArrowHtml(ups)}</button>`;
+            });
+            html += `<div style="color:#777;font-size:10px;margin:2px 0 6px;">The offer is set for this rest. Training instead keeps your item.</div>`;
+        } else {
+            html += SECTION(`Transmute: turn one item into one of ${run.relics.some(r => RELICS[r]?.transmuteBonus) ? 'four' : 'three'} others for the same slot, as good or better${xp ? `. Everyone gains ${xp} XP` : ''}`);
+            const choices = [];
+            // Each row says who wears the item (and their class), so it's easy to see whose gear
+            // it would change. Worn gear comes first, by member; then the bag.
+            const itemRow = (key, where, wearer) => {
+                const i = choices.push(where) - 1;
+                const tag = wearer
+                    ? `<span style="color:#9df;font-size:10px;white-space:nowrap;">Worn by <span style="color:${wearer.appearance?.nameColor || '#cfe'};">${esc(wearer.name)}</span> (${esc(jobLabel(wearer.job))})</span>`
+                    : `<span style="color:#777;font-size:10px;white-space:nowrap;">In the bag</span>`;
+                return `<button data-offer="${i}" style="${BTN}display:flex;gap:8px;align-items:center;">${itemIconHtml(key)}
+                    <span style="flex:1;">${itemTitle(key)}<br><span style="color:#778;font-size:10px;">${esc(itemSummary(key))}</span></span>
+                    ${tag}</button>`;
+            };
+            let rows = '';
+            for (const m of run.party) {
+                for (const field of EQUIP_FIELDS) {
+                    const key = m.appearance?.[field];
+                    if (key && EQUIPMENT[key]) rows += itemRow(key, { member: m.name, field }, m);
+                }
             }
+            const bagKeys = Object.keys(run.inventory).filter(k => EQUIPMENT[k]);
+            if (bagKeys.length && rows) rows += `<div style="color:#777;font-size:10px;text-transform:uppercase;margin:6px 0 3px;">In the bag</div>`;
+            for (const key of bagKeys) rows += itemRow(key, { item: key }, null);
+            html += rows || `<div style="color:#777;font-size:11px;margin-bottom:6px;">Nothing to transmute yet.</div>`;
+            this._restChoices = choices;
         }
-        const bagKeys = Object.keys(run.inventory).filter(k => EQUIPMENT[k]);
-        if (bagKeys.length && rows) rows += `<div style="color:#777;font-size:10px;text-transform:uppercase;margin:6px 0 3px;">In the bag</div>`;
-        for (const key of bagKeys) rows += itemRow(key, { item: key }, null);
-        html += rows || `<div style="color:#777;font-size:11px;margin-bottom:6px;">Nothing to enchant yet.</div>`;
         const ready = run.party.filter(m => run.canPromote(m));
         if (ready.length) {
             html += `<div style="color:#fc6;font-size:11px;margin:6px 0;">★ ${esc(ready.map(m => m.name).join(', '))} can promote from the Party menu at any time. It won't use up your rest.</div>`;
@@ -423,7 +446,9 @@ export class NodeScreens {
         this._show(html, (on) => {
             this._wireParty(on);
             on('[data-rest]', () => this._act(run.train(), 'rest'));
-            on('[data-enchant]', (el) => this._act(run.enchant(choices[+el.dataset.enchant]), 'enchant'));
+            // Opening an offer changes the run (it's fixed from now on), so it's saved like any action.
+            on('[data-offer]', (el) => this._act(!!run.transmuteOffer(this._restChoices[+el.dataset.offer])));
+            on('[data-transmute]', (el) => this._act(run.transmute(offer.choices[+el.dataset.transmute]), 'enchant'));
         });
     }
 

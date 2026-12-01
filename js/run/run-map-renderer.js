@@ -2,6 +2,15 @@
 // far and the nodes the party can move to. Scrolls vertically.
 import { LANES, BOSS_FLOOR } from './map-gen.js';
 import { NODE_INFO, FONT } from './ui-kit.js';
+import { realmThreats, threatLine } from './scouting.js';
+
+const SCOUT_KIND = { combat: 'normal', elite: 'elite', boss: 'boss' };
+const threatCache = new Map();
+function cachedThreats(realm, kind) {
+    const key = `${realm}:${kind}`;
+    if (!threatCache.has(key)) threatCache.set(key, realmThreats(realm, kind));
+    return threatCache.get(key);
+}
 import { pixelRatio } from '../core/perf-settings.js';
 
 const ROW_H = 74;
@@ -165,7 +174,9 @@ export class RunMapRenderer {
         if (hov) {
             const p = this.nodePos(hov);
             const info = NODE_INFO[hov.type] || NODE_INFO.combat;
-            const lines = [`${info.label} · Floor ${hov.floor}`, info.desc, ...(this.hoverHint ? [this.hoverHint] : [])].filter(Boolean);
+            // Fights also say what the realm's fights of that kind tend to bring (scouting.js).
+            const scout = SCOUT_KIND[hov.type] && run.realmId ? threatLine(cachedThreats(run.realmId, SCOUT_KIND[hov.type])) : '';
+            const lines = [`${info.label} · Floor ${hov.floor}`, info.desc, scout, ...(this.hoverHint ? [this.hoverHint] : [])].filter(Boolean);
             ctx.font = `11px ${FONT}`;
             const w = Math.min(this.mapWidth, Math.max(...lines.map(l => ctx.measureText(l).width)) + 16);
             const h = lines.length * 14 + 6;

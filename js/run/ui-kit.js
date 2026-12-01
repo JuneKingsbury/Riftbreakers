@@ -34,7 +34,7 @@ export const NODE_INFO = {
     boss:     { label: 'Boss',     icon: '♛', color: '#f44', desc: 'The master of the realm. Beat it to end the act.' },
     event:    { label: 'Event',    icon: '?', color: '#9cf', desc: 'Something\'s happening on the road ahead. It\'s up to you how to handle it.' },
     shop:     { label: 'Shop',     icon: '$', color: '#fc6', desc: 'Buy gear or a relic, or sell what you don\'t need.' },
-    rest:     { label: 'Rest',     icon: '♨', color: '#8d8', desc: 'Train for XP, or enchant one item.' },
+    rest:     { label: 'Rest',     icon: '♨', color: '#8d8', desc: 'Train for XP, or transmute one item.' },
     treasure: { label: 'Treasure', icon: '✦', color: '#ec4', desc: 'Free gold, and often a relic too.' },
     recruit:  { label: 'Recruit',  icon: '+',      color: '#c9f', desc: 'Someone wants to join the party.' },
 };

@@ -127,7 +127,7 @@ test('maps are compact (most at most 300 tiles, none over 400) and have no stone
         const edge = [];
         for (let x = 0; x < map.width; x++) edge.push(topCell(map, x, 0), topCell(map, x, map.height - 1));
         for (let y = 0; y < map.height; y++) edge.push(topCell(map, 0, y), topCell(map, map.width - 1, y));
-        const walls = edge.filter(t => t.type === 'wall').length;
+        const walls = edge.filter(t => t?.type === 'wall').length;
         assert.ok(walls / edge.length < 0.25, `${name}: ${walls}/${edge.length} edge tiles are wall`);
     }
 });
@@ -140,4 +140,24 @@ test('the default party has six units a side, and every encounter roster can fie
             assert.ok(enc.roster.length >= 5 && enc.roster.length <= 6, `${enc.id} roster`);
         }
     }
+});
+
+test('no spawn is one shove from a pit or a long drop, so nobody falls on the first turn', async () => {
+    const { nearEdge } = await import('../../js/tactical/forced-move.js');
+    for (const [name, def] of everyMap) {
+        const map = loadMapData(def);
+        for (const s of [...map.playerSpawns, ...map.enemySpawns]) assert.ok(!nearEdge(map, [], s), `${name} ${JSON.stringify(s)}`);
+    }
+});
+
+test('some maps have pits or chasms to shove enemies into, and long drops off cliffs', async () => {
+    const { stepOutcome } = await import('../../js/tactical/forced-move.js');
+    const hazards = everyMap.filter(([, def]) => {
+        const map = loadMapData(def);
+        return map.cells.some(c => c.passable && [[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => {
+            const o = stepOutcome(map, [], c, dx, dy);
+            return o.kind === 'fall' || (o.kind === 'move' && o.drop >= 2);
+        }));
+    }).map(([name]) => name);
+    for (const name of ['rift_bridges', 'cliff_terraces', 'sunken_isles']) assert.ok(hazards.includes(name), name);
 });

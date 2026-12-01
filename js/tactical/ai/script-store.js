@@ -53,7 +53,7 @@ export function getScriptFor(charData) {
 }
 
 export function defaultBehaviorFor(charData) {
-    return autoScriptFor(charData.job, abilitiesForMember(charData));
+    return autoScriptFor(charData.job, abilitiesForMember(charData), charData.stance);
 }
 
 export function hasCustomScript(name) {

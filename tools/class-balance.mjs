@@ -8,6 +8,8 @@
 //   npm run balance -- --jobs lich,paladin only these classes (no median or flags)
 //   npm run balance -- --build 1          the tested class always takes its second build (0 or 1)
 //   npm run balance -- --usage            also what the class did each battle, by ability
+//   npm run balance -- --stance guardian  the tested class plays that stance (default: auto)
+//   npm run balance -- --relics a,b       the party carries these relics
 //   npm run balance -- --json             machine-readable output
 //
 // Each battle is the game's own: a party built like a run's (createMember at the scenario's
@@ -119,7 +121,7 @@ export function makeMember(rng, job, level, b, taken) {
 }
 
 /** Plays `battles` fights for `job` in scenario `sc`. Returns { wins, battles, hpLeft }. */
-export function simClass(job, sc, { battles = 60, mode = 'mixed', seed = 1, build = null } = {}) {
+export function simClass(job, sc, { battles = 60, mode = 'mixed', seed = 1, build = null, stance = null, relics = [] } = {}) {
     const pool = sc.tier === 1 ? TIER1 : TIER2;
     const others = pool.filter(j => j !== job && originOf(j) !== originOf(job));
     const fights = ACT_REALMS[sc.act].flatMap(realm => realmEncounters(realm, sc.kind).map(f => ({ ...f, realm })));
@@ -141,10 +143,11 @@ export function simClass(job, sc, { battles = 60, mode = 'mixed', seed = 1, buil
             const party = [];
             jobs.forEach((j, k) => party.push(makeMember(rng, j, sc.level, k === 0 && build != null ? build : (i + k) % 2, party.map(m => m.name))));
             gearUp(party, sc, seed * 977 + i);
+            if (stance) party[0].stance = stance;
             const { def, zone, realm } = fights[i % fights.length];
             const encounter = buildEncounter(def, sc.kind, sc.act, party.length, false, realm, zone);
             const map = loadMapData(pickRealmMap(zone, Math.random));
-            const units = buildUnits({ party, encounter }, map.playerSpawns, map.enemySpawns);
+            const units = buildUnits({ party, encounter, relics }, map.playerSpawns, map.enemySpawns);
             const battle = new TacticalBattle(map, units);
             runRealtimeBattle(battle, {});
             // The tested member (the party's first): what it did, by ability.
@@ -208,7 +211,8 @@ async function main(argv) {
         const i = argv.indexOf(`--${name}`);
         return i >= 0 ? argv[i + 1] : fallback;
     };
-    const opts = { battles: +arg('battles', 60), mode: arg('mode', 'mixed'), seed: +arg('seed', 1), build: arg('build', null) == null ? null : +arg('build') };
+    const opts = { battles: +arg('battles', 60), mode: arg('mode', 'mixed'), seed: +arg('seed', 1), build: arg('build', null) == null ? null : +arg('build'),
+        stance: arg('stance', null), relics: arg('relics', '')?.split(',').filter(Boolean) ?? [] };
     const only = arg('scenario', null);
     const pick = arg('jobs', null)?.split(',');
     const names = only ? only.split(',') : Object.keys(SCENARIOS);

@@ -479,7 +479,7 @@ test('default behavior uses every kind of skill the character has, and is always
     const labels = (job, abilities) => autoScriptFor(job, abilities).rules.map(r => r.label).join(' | ');
     const seer = labels('seer', ['attack', 'temporal_slip', 'dream_veil@2', 'swift_grace']);
     assert.match(seer, /Swift Grace on an ally without haste/);
-    assert.match(seer, /Temporal Slip on an ally at the start/, 'Temporal Slip is protective, cast on allies');
+    assert.match(seer, /Temporal Slip on a badly hurt ally/, 'Temporal Slip veils an ally in trouble');
     assert.match(seer, /Dream Veil on a healthy enemy without sleep/, 'a ranked skill is named by its base');
     assert.match(seer, /Back off/);
     const warden = labels('warden', ['attack', 'ward', 'stone_aegis']);

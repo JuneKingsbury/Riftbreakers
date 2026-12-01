@@ -68,7 +68,7 @@ export const encounters = {
         ], {
             scouting: 'The Hollow Sentinel stands where the Pact first broke through. It is tough and slow, flanked by darklings and a hexer.',
             phases: [
-                { at: 0.5, name: 'Hollow Resolve', say: 'Void light pours from the cracks in the Hollow Sentinel\'s armor!', cleanse: true, healPct: 0.1, status: { status: 'shell', duration: 3 } },
+                { at: 0.5, name: 'Hollow Resolve', say: 'Void light pours from the cracks in the Hollow Sentinel\'s armor!', cleanse: true, healPct: 0.1, status: { status: 'protect', duration: 3 } },
             ],
         }),
     ],

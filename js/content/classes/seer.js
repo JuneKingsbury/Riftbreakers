@@ -28,7 +28,7 @@ export const job = {
         },
         {
             key: 'support', name: 'Ally Buffs',
-            desc: 'Make your allies better: Swift Grace hastes one so they act 50% more often, and Temporal Slip makes the next physical attack on an ally miss. Premonition keeps you safe.',
+            desc: 'Make your allies better: Swift Grace hastes one so they act 50% more often, and Temporal Slip makes the next attack on an ally miss. Premonition keeps you safe.',
             steps: ['time_lapse', 'swift_grace', 'premonition', 'temporal_slip+', 'swift_grace+', 'premonition+', 'swift_grace+', 'temporal_slip+'],
         },
     ],
@@ -59,7 +59,7 @@ export const abilities = {
         projectileColor: '#aaddff',
         chargeTime: 0,
         applyStatus: 'slipped',
-        desc: 'Nudges fate around an ally. The next physical attack against them misses, if it comes within 2 turns.',
+        desc: 'Nudges fate around an ally. The next attack against them misses, if it comes within 2 turns.',
     },
 
     // HASTE — cast on ally, CT advance rate ×1.5 for 3 turns
@@ -122,7 +122,7 @@ export const abilities = {
         name: 'Premonition',
         trigger: 'anyHit', chance: 0.5,
         selfStatus: 'slipped',
-        desc: 'After a hit, you may glimpse the next blow coming. The next physical attack against you misses.',
+        desc: 'After a hit, you may glimpse the next blow coming. The next attack against you misses.',
     },
 
     swiftcast: {

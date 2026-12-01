@@ -1,5 +1,5 @@
-// Enchanting: rest sites can enchant an owned item to +1 and then +2, and items are very
-// rarely found already enchanted. An enchanted item is an ordinary item key ('x+1'), so it
+// Enchanted items: items are very rarely found already enchanted (+1 or +2), and Transmute at a
+// rest site carries an enchantment over (see transmute.test.mjs). An enchanted item is an ordinary item key ('x+1'), so it
 // equips, sells, saves and fights like any other.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -50,57 +50,6 @@ test('enchanted variants never appear in loops over the item list', () => {
     assert.ok(EQUIPMENT['iron_sword+1'], 'but can be looked up');
 });
 
-test('enchanting an equipped weapon at a rest makes its wearer stronger', () => {
-    const run = newRun();
-    const m = run.party[1];
-    const before = equipmentStatBonuses(m.appearance);
-    restAt(run);
-    assert.ok(run.enchant({ member: m.name, field: 'weaponKey' }));
-    assert.equal(enchantLevel(m.appearance.weaponKey), 1);
-    const after = equipmentStatBonuses(m.appearance);
-    const gained = Object.keys(after).filter(s => (after[s] || 0) > (before[s] || 0));
-    assert.ok(gained.length > 0, 'a stat went up');
-    assert.ok(Object.keys(before).every(s => after[s] >= before[s]), 'none went down');
-});
-
-test('an item in the bag can be enchanted to +2 over two rests, and no further', () => {
-    const run = newRun();
-    run.addItem('iron_sword');
-    restAt(run);
-    assert.ok(run.enchant({ item: 'iron_sword' }));
-    assert.deepEqual(run.inventory, { 'iron_sword+1': 1 });
-    run.leaveNode();
-    restAt(run);
-    assert.ok(!run.enchant({ item: 'iron_sword' }), 'the plain sword is gone');
-    assert.ok(run.enchant({ item: 'iron_sword+1' }));
-    run.leaveNode();
-    restAt(run);
-    assert.ok(!run.enchant({ item: 'iron_sword+2' }), '+2 is the most');
-    assert.ok(run.train(), 'the rest is still unused');
-});
-
-test('enchanting needs a rest, an owned item and a real slot', () => {
-    const run = newRun();
-    run.addItem('iron_sword');
-    assert.ok(!run.enchant({ item: 'iron_sword' }), 'not at a rest');
-    restAt(run);
-    assert.ok(!run.enchant({ item: 'void_mattock' }), 'not owned');
-    assert.ok(!run.enchant({ member: run.party[0].name, field: 'nonsense' }));
-    assert.ok(!run.enchant({ member: 'Nobody', field: 'weaponKey' }));
-    assert.ok(!run.enchant(null));
-});
-
-test('with Master Trainer, enchanting also gives everyone XP', () => {
-    const profile = newProfile();
-    profile.renown = 999;
-    buyUnlock(profile, 'drillmaster');
-    const run = newRun(1, runOptions(profile));
-    const xp = run.party.map(m => m.xp + m.level * 100);
-    restAt(run);
-    run.enchant({ member: run.party[0].name, field: 'weaponKey' });
-    assert.deepEqual(run.party.map(m => m.xp + m.level * 100), xp.map(x => x + 25));
-});
-
 test('enchanted items sell for more, and equip, unequip and sell like any other', () => {
     assert.ok(itemPrice('iron_sword+1') > itemPrice('iron_sword'));
     assert.ok(itemPrice('iron_sword+2') > itemPrice('iron_sword+1'));
@@ -117,7 +66,8 @@ test('enchanted items sell for more, and equip, unequip and sell like any other'
 test('an enchanted item survives saving and loading', () => {
     const run = newRun();
     restAt(run);
-    run.enchant({ member: run.party[0].name, field: 'armorKey' });
+    const armor = run.party[0].appearance.armorKey;
+    run.party[0].appearance.armorKey = enchantedKey(armor, 1);
     run.addItem('iron_sword+1');
     const loaded = RunState.deserialize(run.serialize());
     assert.equal(enchantLevel(loaded.party[0].appearance.armorKey), 1);

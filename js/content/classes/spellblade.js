@@ -28,7 +28,7 @@ export const job = {
         },
         {
             key: 'debuffer', name: 'Debuffing',
-            desc: 'Weaken the enemy\'s biggest threats from 3 tiles away: Mute stops a caster from casting and Enfeeble cuts a fighter\'s ATK. Counter covers you when they get close.',
+            desc: 'Weaken the enemy\'s biggest threats from 3 tiles away: Mute stops a caster from casting and Enfeeble weakens a fighter or caster. Counter covers you when they get close.',
             steps: ['enfeeble', 'mute', 'enfeeble+', 'sunder', 'counter', 'mute+', 'enfeeble+', 'mute+'],
         },
     ],
@@ -78,7 +78,7 @@ export const abilities = {
         projectileColor: '#aa44cc',
         chargeTime: 0,
         applyStatus: 'enfeebled',
-        desc: 'Saps the target\'s fighting spirit. Light damage, and ATK -5 for 2 turns.',
+        desc: 'Saps the target\'s fighting spirit. Light damage, and Weaken (ATK and MAT -25%) for 2 turns.',
     },
 
     // SILENCE — prevent target from casting magic

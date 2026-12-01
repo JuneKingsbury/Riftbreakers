@@ -50,6 +50,11 @@ export class RealtimeBattle {
         this._pending = [];              // { unit, intent, at }: actions waiting for the walk
         this.turnsTaken = 0;
         for (const u of battle.units) u.ct = CT_READY;
+        // A shoved unit is busy while it slides (forced-move.js); anything it planned is
+        // re-checked from where it lands (see _act).
+        battle.onForcedMove = (unit, ms) => {
+            this._busyUntil.set(unit.id, Math.max(this._busyUntil.get(unit.id) ?? 0, this.time + ms));
+        };
     }
 
     isBusy(unit) {

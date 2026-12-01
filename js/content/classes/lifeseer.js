@@ -90,6 +90,6 @@ export const abilities = {
         name: 'Providence',
         passiveMpCost: 0, dmgDealt: null,
         surviveLethal: true,
-        desc: 'You have already seen this ending and refused it. Once per battle, a killing blow leaves you at 1 HP.',
+        desc: 'You have already seen this ending and refused it. You start every battle Undying: the first killing blow leaves you at 1 HP.',
     },
 };

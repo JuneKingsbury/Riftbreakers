@@ -2,7 +2,7 @@ import { hasLineOfSight, MAX_CLIMB, settleZ, unitCell, stepNeighbors, columnCell
 import { faceToward, isUnconscious, isDead } from './units.js';
 import { ABILITIES, JOB_STATS, BASE_CRIT } from './data-registry.js';
 import { moveEntity } from '../systems/movement-lerp.js';
-import { NEGATIVE_STATUSES, POSITIVE_STATUSES } from '../content/vocab.js';
+import { NEGATIVE_STATUSES, POSITIVE_STATUSES, STATUS_ALIASES } from '../content/vocab.js';
 
 // Re-export so callers that import ABILITIES from this module keep working.
 export { ABILITIES };
@@ -36,7 +36,7 @@ export function activeSupports(unit) {
 }
 
 const MULT_FIELDS = ['xpMult', 'chargeMult', 'highGroundMult', 'aoeDmgMult', 'healMult', 'drainMult'];
-const ADD_FIELDS = ['evaBonus', 'statusDurationBonus', 'turnRegenHp', 'passiveMpCost', 'matToPhysical', 'summonBoost', 'mpOnFall', 'lifestealFrac'];
+const ADD_FIELDS = ['evaBonus', 'statusDurationBonus', 'turnRegenHp', 'passiveMpCost', 'matToPhysical', 'summonBoost', 'mpOnFall', 'lifestealFrac', 'deathTimerBonus'];
 const MAP_FIELDS = ['dmgDealt', 'dmgTaken', 'lowHpDmgDealt'];
 
 // Several supports combined into one profile: multipliers multiply, bonuses add,
@@ -56,12 +56,21 @@ function mergeSupports(abs) {
         if (ab.ignoreEvasion) out.ignoreEvasion = true;
         if (ab.evasionPierce != null) out.evasionPierce = Math.max(out.evasionPierce ?? 0, ab.evasionPierce);
         if (ab.surviveLethal) out.surviveLethal = true;
+        if (ab.shoveImmune) out.shoveImmune = true;
+        if (ab.noFallDamage) out.noFallDamage = true;
+        if (ab.attackShove != null) out.attackShove = Math.max(out.attackShove ?? 0, ab.attackShove);
         if (ab.attackProc && !out.attackProc) out.attackProc = ab.attackProc;
         if (ab.precise) out.precise = true;
         if (ab.partyStartCt != null) out.partyStartCt = Math.max(out.partyStartCt ?? 0, ab.partyStartCt);
         if (ab.turnAlliesBuff) out.turnAlliesBuff = [...(out.turnAlliesBuff || []), ...ab.turnAlliesBuff];
     }
     return out;
+}
+
+// Turns a knocked-out unit can still be revived in: 3, plus Smelling Salts and the like.
+export const DOWN_TURNS = 3;
+export function downTimer(unit) {
+    return DOWN_TURNS + (supportOf(unit)?.deathTimerBonus ?? 0);
 }
 
 // The unit's support effects (its chosen support plus any from equipment), or null.
@@ -126,10 +135,16 @@ function swapPlaces(a, b) {
     moveEntity(b, pa.x, pa.y, 220, pa.z);
 }
 
+// Weaken (the enfeebled status): the share of ATK and MAT it takes away.
+export const WEAKEN_FRAC = 0.25;
+// Protect: the share of damage of any kind it stops.
+export const PROTECT_FRAC = 0.2;
+
 // Inflict a timed status, honouring the target's immunities and the source's
 // duration bonus, and apply its stat side effects. If already present, the
 // longer duration wins. Returns true if the status was applied or refreshed.
 export function inflictStatus(target, status, duration, source = null) {
+    status = STATUS_ALIASES[status] ?? status;
     if (supportOf(target)?.statusImmune?.includes(status)) return false;
     // Status duration bonuses (Wyrd Drain, Deep Dreams, Virulence) don't delay Doom.
     const dur = duration + (status === 'doom' ? 0 : supportOf(source)?.statusDurationBonus ?? 0);
@@ -141,25 +156,20 @@ export function inflictStatus(target, status, duration, source = null) {
     if (status === 'taunted' && source) target._tauntedBy = source.id;
     // Who applied it, so damage over time (poison, doom) is credited in the battle's stats.
     if (source) (target._statusBy ??= {})[status] = source.id;
+    // Weaken: ATK and MAT down by WEAKEN_FRAC while it lasts (the buffs end with the status).
     if (fresh && status === 'enfeebled') {
         target.buffs = target.buffs || [];
-        target.buffs.push({ key: 'enfeebled', stat: 'atk', value: -5, duration: dur });
-    }
-    if (fresh && status === 'frog') {
-        target.buffs = target.buffs || [];
-        target.buffs.push({ key: 'frog_atk', stat: 'atk', value: -Math.round(target.atk * 0.6), duration: null });
-        target.buffs.push({ key: 'frog_mat', stat: 'mat', value: -Math.round(target.mat * 0.6), duration: null });
-        target.buffs.push({ key: 'frog_def', stat: 'def', value: -Math.round(target.def * 0.5), duration: null });
+        target.buffs.push({ key: 'enfeebled', stat: 'atk', value: -Math.max(1, Math.round(target.atk * WEAKEN_FRAC)), duration: null });
+        target.buffs.push({ key: 'enfeebled', stat: 'mat', value: -Math.max(1, Math.round(target.mat * WEAKEN_FRAC)), duration: null });
     }
     return true;
 }
 
-// Remove every harmful status (and frog's stat penalties). Returns the removed statuses.
+// Remove every harmful status (and Weaken's stat penalties). Returns the removed statuses.
 export function cleanseStatuses(unit) {
     const removed = unit.status.filter(s => NEGATIVE_STATUSES.includes(s));
     unit.status = unit.status.filter(s => !NEGATIVE_STATUSES.includes(s));
     for (const s of removed) delete (unit.statusTimers || {})[s];
-    if (removed.includes('frog')) unit.buffs = (unit.buffs || []).filter(b => !b.key.startsWith('frog_'));
     if (removed.includes('enfeebled')) unit.buffs = (unit.buffs || []).filter(b => b.key !== 'enfeebled');
     return removed;
 }
@@ -181,12 +191,12 @@ export function moveProfile(unit) {
 }
 
 // ---- Dodging and critical hits ----
-// Dodging: physical attacks only. EVA is a percent chance, halved from the side and lost
-// entirely from behind; Defend and evasion passives add to it. However it is stacked, it
-// never goes past MAX_DODGE, so nobody is unhittable.
+// Dodging: physical attacks only. EVA is a percent chance from any side (facing is only for
+// looks: battles are automatic, so it was a rule no one could play); Defend and evasion
+// passives add to it. However it is stacked, it never goes past MAX_DODGE, so nobody is unhittable.
 export const MAX_DODGE = 0.6;
 // Critical hits: any damaging skill, physical or magic. Every unit has CRIT (a percent chance,
-// 5 to start, raised by some gear); a critical hit deals CRIT_MULT damage. The chance never
+// 0 to start, raised by some gear and skills); a critical hit deals CRIT_MULT damage. The chance never
 // goes past MAX_CRIT.
 export { BASE_CRIT };
 export const CRIT_MULT = 1.5;
@@ -196,7 +206,7 @@ export const MAX_CRIT = 0.4;
 export function dodgeChance(source, target, ab) {
     if (!ab || ab.type !== 'physical') return 0;
     if (supportOf(source)?.ignoreEvasion || ab.ignoreEvasion || ab.noEvade) return 0;
-    const eva = ((getEffectiveStat(target, 'eva') || 0) / 100) * directionEvasionMod(source, target)
+    const eva = (getEffectiveStat(target, 'eva') || 0) / 100
         + (supportOf(target)?.evaBonus ?? 0)
         + (target.status.includes('defend') ? 0.2 : 0);
     // Concentrate and the like: much harder to dodge, but never certain to land.
@@ -221,19 +231,6 @@ export function standingSummons(unit, summonJob) {
 export function summonCapped(unit, key) {
     const ab = ABILITIES[key];
     return !!ab?.isSummon && ab.summonLimit != null && standingSummons(unit, ab.summonJob).length >= ab.summonLimit;
-}
-
-export function directionEvasionMod(attacker, target) {
-    const dx = attacker.x - target.x;
-    const dy = attacker.y - target.y;
-    const len = Math.sqrt(dx * dx + dy * dy) || 1;
-    const ax = dx / len, ay = dy / len;
-    const vecs = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] };
-    const [fx, fy] = vecs[target.facing] || [0, 1];
-    const dot = ax * fx + ay * fy;
-    if (dot > 0.5) return 1.0;
-    if (dot > -0.5) return 0.5;
-    return 0.0;
 }
 
 // Movement works on cells (battle-map.js): keys are "x,y,z" and steps carry z, so a unit
@@ -439,7 +436,7 @@ function resolveAbilityCore(source, target, ability, map) {
         // wake sleeping unit on heal
         if (target.status.includes('sleep')) {
             target.status = target.status.filter(s => s !== 'sleep');
-            delete (target.statusTimers || {})[' sleep'];
+            delete (target.statusTimers || {}).sleep;
         }
         let revived = false;
         if (isUnconscious(target) && target.hp > 0) {
@@ -460,14 +457,15 @@ function resolveAbilityCore(source, target, ability, map) {
         return { damage: 0, healing: 0, statusApplied: null, floatingText: 'Dispelled!' };
     }
 
-    if (ab.type === 'physical') {
-        // temporal_slip: next physical attack auto-misses
-        if (target.status.includes('slipped')) {
-            target.status = target.status.filter(s => s !== 'slipped');
-            faceToward(source, target.x, target.y);
-            return { damage: 0, healing: 0, statusApplied: null, missed: true };
-        }
+    // Veiled (the slipped status): the next damaging attack of any kind misses.
+    if (target.status.includes('slipped') && ab.basePower > 0 && target.team !== source.team) {
+        target.status = target.status.filter(s => s !== 'slipped');
+        delete (target.statusTimers || {}).slipped;
+        faceToward(source, target.x, target.y);
+        return { damage: 0, healing: 0, statusApplied: null, missed: true };
+    }
 
+    if (ab.type === 'physical') {
         // Orders (noEvade) and true strikes (ignoreEvasion) can't be dodged; see dodgeChance.
         if (Math.random() < dodgeChance(source, target, ab)) {
             faceToward(source, target.x, target.y);
@@ -488,15 +486,12 @@ function resolveAbilityCore(source, target, ability, map) {
     if (kind === 'physical') {
         const atk = getEffectiveStat(source, 'atk') + (srcSup?.matToPhysical ?? 0) * getEffectiveStat(source, 'mat');
         raw = Math.max(1, atk * 2 - getEffectiveStat(target, 'def') * defMult) * ab.basePower * highGroundBonus;
-        // protect status: -25% physical damage
-        if (target.status.includes('protect')) raw *= 0.75;
     } else {
         const pierce = Math.min(1, (srcSup?.mdfPierce ?? 0) + (ab.mdfPierce ?? 0));
         const mdf = getEffectiveStat(target, 'mdf') * (1 - pierce);
         raw = Math.max(1, getEffectiveStat(source, 'mat') * 2 - mdf * defMult) * ab.basePower * highGroundBonus;
-        // shell status: -25% magic damage
-        if (target.status.includes('shell')) raw *= 0.75;
     }
+    if (target.status.includes('protect')) raw *= 1 - PROTECT_FRAC;
     raw *= srcSup?.dmgDealt?.[kind] ?? 1;
     if (source.hp < source.maxHp * 0.5) raw *= srcSup?.lowHpDmgDealt?.[kind] ?? 1;
     if (ab.aoe > 0 || ab.aoePattern) raw *= srcSup?.aoeDmgMult ?? 1;
@@ -506,8 +501,9 @@ function resolveAbilityCore(source, target, ability, map) {
     raw *= source._momentumMult ?? 1;
     const crit = Math.random() < critChance(source, ab);
     if (crit) raw *= CRIT_MULT;
-    const variance = 0.9 + Math.random() * 0.2;
-    const damage = Math.round(raw * variance);
+    // No random spread: the same hit always does the same damage, so the AI's estimates
+    // (ai/estimate.js) are exact and a result is easy to read.
+    const damage = Math.round(raw);
 
     // sleep: woken by any damage
     if (damage > 0 && target.status.includes('sleep')) {
@@ -523,13 +519,9 @@ function resolveAbilityCore(source, target, ability, map) {
             target.status = target.status.filter(s => s !== 'unconscious');
             if (!target.status.includes('dead')) target.status.push('dead');
             killedInstantly = true;
-        } else if (!isDead(target) && tgtSup?.surviveLethal && !target._providenceUsed) {
-            // Providence: once per battle, a killing blow leaves the unit at 1 HP.
-            target.hp = 1;
-            target._providenceUsed = true;
-            return { damage, crit, healing: 0, statusApplied: null, killedInstantly: false, providence: true };
         } else if (!isDead(target)) {
-            // reraise: auto-revive at 1 HP when KO'd
+            // Undying (the reraise status; Providence and the Undying affix start battles with
+            // it): the first knockout leaves the unit at 1 HP instead.
             if (target.status.includes('reraise')) {
                 target.hp = 1;
                 target.status = target.status.filter(s => s !== 'reraise');
@@ -537,7 +529,7 @@ function resolveAbilityCore(source, target, ability, map) {
                 return { damage, crit, healing: 0, statusApplied: null, killedInstantly: false, reraise: true };
             }
             if (!target.status.includes('unconscious')) target.status.push('unconscious');
-            target.deathTimer = 3;
+            target.deathTimer = downTimer(target);
         }
     } else {
         target.hp = newHp;

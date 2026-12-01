@@ -215,7 +215,9 @@ export function hasPlan(member, plans) {
  */
 export function buildChoices(member, plans) {
     const out = buildsFor(member.job).map(b => ({ value: `focus:${b.key}`, mode: 'focus', focus: b.key, name: b.name, desc: b.desc, steps: b.steps }));
-    if (hasPlan(member, plans)) out.push({ value: 'plan', mode: 'plan', name: 'My skill plan', desc: 'Follow the skill plan you made for this class.' });
+    // Skill plans are retired (Nov 2026): one way to spend points automatically is enough. A
+    // member already following one keeps it as a choice, so a run in progress plays on.
+    if (member.build?.mode === 'plan' && hasPlan(member, plans)) out.push({ value: 'plan', mode: 'plan', name: 'My skill plan', desc: 'Keep following the skill plan you made for this class (skill plans are retired: pick a build to switch for good).' });
     out.push({ value: 'manual', mode: 'manual', name: 'Manual', desc: 'Spend skill points yourself from the Party menu.' });
     return out;
 }

@@ -1,4 +1,4 @@
-import { loadMapData, posKey } from './battle-map.js';
+import { loadMapData, posKey, parseKey } from './battle-map.js';
 import { Sound } from '../audio/sound.js';
 import { battleMusic } from '../audio/game-sounds.js';
 import { MAP_DATA } from './data/maps/index.js';
@@ -12,6 +12,10 @@ import { Modal, esc } from '../run/ui-kit.js';
 import { coachTip } from '../ui/coach.js';
 import { AFFIXES, knownAffixes, affixedName } from '../run/data/affixes.js';
 import { PartyMenu } from '../run/party-menu.js';
+import { stanceHtml, wireStancePickers } from '../ui/stance-picker.js';
+import { nearEdge } from './forced-move.js';
+import { deployZone } from './deploy-zone.js';
+import { threatTiles } from './ai/queries.js';
 import { attachTouchGestures } from './touch-gestures.js';
 import { isPortrait, isTouch } from '../ui/layout.js';
 
@@ -62,7 +66,8 @@ export class DeployScene {
         this._overlay     = null;
         this._editorUI    = null;
 
-        this._playerSpawns   = [];   // [{x,y}] — player unit positions, index = party index
+        this._playerSpawns   = [];   // [{x,y,z}]: player unit positions, index = party index
+        this._zone           = new Set();   // cell keys the party may stand on (deploy-zone.js)
         this._selectedUnit   = null; // party index currently selected for repositioning
         this._panDrag        = false;
         this._panActive      = false;
@@ -90,6 +95,7 @@ export class DeployScene {
         Sound.playMusic(battleMusic(enc, this._run));
 
         this._playerSpawns = map.playerSpawns.map(s => ({ ...s }));
+        this._zone = deployZone(map);
 
         const units = this._buildPreviewUnits(map);
         this._preview = new DeployPreview(map, units);
@@ -186,7 +192,7 @@ export class DeployScene {
         let html = `
             <div style="color:#ffcc44;font-weight:bold;font-size:14px;margin-bottom:2px;">Deploy Party</div>
             <div class="deploy-help" style="color:#888;font-size:10px;margin-bottom:10px;padding-bottom:8px;border-bottom:1px solid #335;">
-                ${isTouch() ? 'Tap' : 'Select'} a party member, then ${isTouch() ? 'tap' : 'click'} a highlighted tile to move them.
+                ${isTouch() ? 'Tap' : 'Select'} a party member, then ${isTouch() ? 'tap' : 'click'} any blue tile to move them there (or onto another member to swap).
             </div>
         `;
 
@@ -209,7 +215,8 @@ export class DeployScene {
             html += `<div class="deploy-gap" style="height:8px;"></div>`;
         }
 
-        // Party members
+        // Party members, with what their starting tile means (see _tileNotes).
+        const notes = party.map((_, i) => DeployScene.noteText(this._tileNotes(this._playerSpawns[i])));
         html += `<div style="color:#fc8;font-size:10px;text-transform:uppercase;margin-bottom:6px;">Your Party</div>
             <div class="deploy-cards">`;
         for (let i = 0; i < party.length; i++) {
@@ -243,8 +250,14 @@ export class DeployScene {
                                    cursor:pointer;border-radius:3px;flex-shrink:0;white-space:nowrap;">
                         Edit
                     </button>` : ''}
-                </div>`;
+                </div>
+                ${isSelected && notes[i]?.length ? `<div style="margin:-3px 0 6px 4px;font-size:10px;line-height:1.5;color:#cba;">${notes[i].map(esc).join('<br>')}</div>` : ''}
+                ${this._run ? `<div class="deploy-stance" style="margin:-3px 0 7px 4px;">${stanceHtml(member, { compact: true })}</div>` : ''}`;
         }
+        html += `<div style="font-size:10px;color:#888;margin:2px 0 6px;line-height:1.5;">
+            <span style="color:#3c78ff;">■</span> where you can deploy<br>
+            <span style="color:#ffdc00;">■</span> raised tile (+25% damage)<br>
+            <span style="color:#ff8c00;">■</span> danger: enemies reach it on turn one, or it's by an edge</div>`;
         html += `</div>`;
 
         html += `
@@ -298,6 +311,11 @@ export class DeployScene {
             });
         });
 
+        // Stances: how each member fights on automatic behavior. Set right before the fight.
+        wireStancePickers(el, (name, stance) => {
+            if (this._run?.setStance(name, stance)) { this._run.save(); this._rebuildOverlay(); }
+        });
+
         el.querySelector('#deploy-begin')?.addEventListener('click',  () => this._launchBattle());
         el.querySelector('#deploy-cancel')?.addEventListener('click', () => this._sm.pop());
     }
@@ -316,9 +334,65 @@ export class DeployScene {
         }
     }
 
+    // Tiles any enemy could hit on its first turn, from where the enemies start. Worked out once:
+    // the enemies don't move while the party deploys.
+    _enemyReachTiles() {
+        if (!this._enemyReach) {
+            const map = this._preview.map;
+            const enemies = this._preview.units.filter(u => u.team === 'enemy');
+            this._enemyReach = new Set();
+            for (const e of enemies) for (const k of threatTiles(e, map, enemies)) this._enemyReach.add(k);
+        }
+        return this._enemyReach;
+    }
+
+    // The lowest tile in the deploy zone: anything above it counts as raised ground.
+    _zoneFloor() {
+        if (this._floorZ == null) this._floorZ = Math.min(...[...this._zone].map(k => parseKey(k).z));
+        return this._floorZ;
+    }
+
+    // What a tile means for whoever starts there: raised ground (+25% on anyone below), one
+    // shove from a pit or a long drop, in reach of an enemy's first turn. { high, edge, reach }.
+    _tileNotes(pos) {
+        const enemies = this._preview.units.filter(u => u.team === 'enemy');
+        return {
+            high: (pos.z ?? 0) > this._zoneFloor(),
+            edge: nearEdge(this._preview.map, enemies, pos),
+            reach: this._enemyReachTiles().has(posKey(pos)),
+        };
+    }
+
+    static noteText(n) {
+        const out = [];
+        if (n.high) out.push('▲ Raised tile: +25% damage on anyone below');
+        if (n.edge) out.push('⚠ One shove from a pit or a long drop');
+        if (n.reach) out.push('⚔ Enemies can reach here on their first turn');
+        return out;
+    }
+
+    // Blue: where the party may stand. Yellow: raised tiles in it. Orange: danger, both every
+    // tile the enemy can hit on its first turn (across the whole map, so the threat is plain)
+    // and tiles in the zone one shove from an edge.
     _highlightSpawnTiles() {
-        this._preview.moveRange = new Set(this._playerSpawns.map(posKey));
+        const map = this._preview.map;
+        const enemies = this._preview.units.filter(u => u.team === 'enemy');
+        const floor = this._zoneFloor();
+        this._preview.moveRange = new Set(this._zone);
+        this._preview.abilityRange = new Set([...this._zone].filter(k => parseKey(k).z > floor));
+        const danger = new Set(this._enemyReachTiles());
+        for (const k of this._zone) if (nearEdge(map, enemies, parseKey(k))) danger.add(k);
+        this._preview.aoePreview = danger;
+        // Green: the selected member's own tile.
+        const sel = this._selectedUnit !== null ? this._playerSpawns[this._selectedUnit] : null;
+        this._preview.hitPreview = new Set(sel ? [posKey(sel)] : []);
         this._preview.hoverTile = null;
+    }
+
+    // Index of the party member standing on cell `key`, or -1.
+    _memberAt(key) {
+        const n = this._party().length;
+        return this._playerSpawns.findIndex((s, i) => i < n && posKey(s) === key);
     }
 
     // ---- Party member editor -------------------------------------------------
@@ -411,29 +485,27 @@ export class DeployScene {
         const tile = this._renderer.pickTile(clientX, clientY, map, this._preview.units);
         if (!tile) { if (this._selectedUnit !== null) this._cancelSelect(); return; }
 
+        const key = posKey(tile);
         if (this._selectedUnit !== null) {
-            const tileKey   = posKey(tile);
-            const targetIdx = this._playerSpawns.findIndex(s => posKey(s) === tileKey);
-            if (targetIdx !== -1) {
-                if (targetIdx !== this._selectedUnit) {
-                    // Swap the two spawn positions.
-                    const tmp = { ...this._playerSpawns[this._selectedUnit] };
-                    this._playerSpawns[this._selectedUnit] = { ...this._playerSpawns[targetIdx] };
-                    this._playerSpawns[targetIdx] = tmp;
-                }
+            if (this._zone.has(key)) {
+                // Onto a free tile it moves; onto another member, the two trade places.
+                const other = this._memberAt(key);
+                const here = { ...this._playerSpawns[this._selectedUnit] };
+                if (other !== -1 && other !== this._selectedUnit) this._playerSpawns[other] = here;
+                if (other !== this._selectedUnit) this._playerSpawns[this._selectedUnit] = { x: tile.x, y: tile.y, z: tile.z };
                 this._selectedUnit = null;
                 this._refreshPreviewUnits();
                 this._rebuildOverlay();
                 this._highlightSpawnTiles();
             } else {
-                // Tapped a non-spawn tile — deselect.
+                // Outside the deploy zone: just deselect.
                 this._cancelSelect();
             }
             return;
         }
 
-        // No selection: clicking a spawn tile selects the party member there.
-        const idx = this._playerSpawns.findIndex(s => posKey(s) === posKey(tile));
+        // No selection: clicking a party member selects them.
+        const idx = this._memberAt(key);
         if (idx !== -1) this._toggleSelectUnit(idx);
     }
 

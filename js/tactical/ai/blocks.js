@@ -9,6 +9,7 @@ import { ABILITIES } from '../data-registry.js';
 import { STATUSES } from '../../content/vocab.js';
 import * as Q from './queries.js';
 import { isConscious } from '../units.js';
+import { nearEdge } from '../forced-move.js';
 
 export const COMPARATORS = ['<', '<=', '>', '>=', '=='];
 
@@ -88,6 +89,10 @@ export const CONDITIONS = {
     self_mp_pct: {
         group: 'Self', label: 'My MP% {cmp} {value}', params: [cmp, hp],
         test: (p, ctx) => compare(p.cmp, Q.mpPct(ctx.self), p.value),
+    },
+    self_near_edge: {
+        group: 'Self', label: "I'm one shove from a pit or a long drop", params: [],
+        test: (p, ctx) => nearEdge(ctx.map, ctx.units.filter(u => u.id !== ctx.self.id), ctx.self),
     },
     self_has_status: {
         group: 'Self', label: 'I have status {status}', params: [{ name: 'status', type: 'status', default: 'slow' }],
@@ -187,6 +192,10 @@ export const CONDITIONS = {
         params: [{ name: 'status', type: 'status', default: 'slow' }],
         test: (p, ctx) => !Q.hasStatus(ctx.target, p.status),
     },
+    target_near_edge: {
+        group: 'Target', label: 'Target is one shove from a pit or a long drop', needsTarget: true, params: [],
+        test: (p, ctx) => nearEdge(ctx.map, ctx.units.filter(u => u !== ctx.target), ctx.target),
+    },
     target_is_charging: {
         group: 'Target', label: 'Target is charging a spell', needsTarget: true, params: [],
         test: (p, ctx) => Q.hasStatus(ctx.target, 'charging'),
@@ -243,6 +252,7 @@ export const PICKS = {
     lowest_mdf:     'lowest MDF',
     strongest:      'strongest attacker',
     most_clustered: 'most clustered',
+    near_edge:      'nearest the edge',
     last_target:    'my last target',
 };
 
@@ -275,9 +285,10 @@ export const POSITIONING = { auto: 'Auto', careful: 'Careful', group: 'Stay with
 export const ACTION_KINDS = {
     ability: 'Use skill',
     move:    'Move',
-    pivot:   'Turn to face',
     defend:  'Defend',
     wait:    'Wait',
 };
 
-export const FACINGS = ['toward_target', 'north', 'south', 'east', 'west'];
+// 'Turn to face' rules: removed with facing's effect on dodging. sanitizeScript drops them
+// from old scripts.
+export const RETIRED_ACTIONS = new Set(['pivot']);

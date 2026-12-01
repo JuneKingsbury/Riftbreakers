@@ -129,11 +129,13 @@ test('Spell Pierce, Arcane Weapon and Bloodlust raise damage', () => {
     assert.ok(dmg(beast, 'attack') > healthy);
 });
 
-test('Providence survives one killing blow per battle', () => {
+test('Providence starts the battle Undying and survives one killing blow', () => {
     const seer = unit('L', 'lifeseer', 'player', 1, 1, { support: 'providence', hp: 3 });
     const brute = unit('E', 'orc_captain', 'enemy', 2, 1);
+    new TacticalBattle(map, [seer, brute]);
+    assert.ok(seer.status.includes('reraise'));
     const first = withRandom(0.5, () => resolveAbility(brute, seer, 'attack', map));
-    assert.ok(first.providence);
+    assert.ok(first.reraise);
     assert.equal(seer.hp, 1);
     withRandom(0.5, () => resolveAbility(brute, seer, 'attack', map));
     assert.equal(seer.hp, 0, 'only once');
@@ -287,7 +289,7 @@ test('Overwatch shoots back at an enemy that hits an adjacent ally, from range',
     assert.ok(foe.hp < before, 'the attacker took a covering shot');
 });
 
-test('Bastion: Bulwark gives Protect, Ward Circle shells the caster and neighbours, Mana Shell answers spells', () => {
+test('Bastion: Bulwark gives Protect, Ward Circle protects the caster and neighbours, Mana Shell answers spells', () => {
     const tank = unit('B', 'bastion', 'player', 3, 3);
     const near = unit('A', 'evoker', 'player', 4, 3);
     const far = unit('F', 'evoker', 'player', 8, 3);
@@ -296,14 +298,14 @@ test('Bastion: Bulwark gives Protect, Ward Circle shells the caster and neighbou
     withRandom(0.5, () => battle.applyEnemyAbility(tank, 'bulwark', near.x, near.y));
     assert.ok(near.status.includes('protect'));
     withRandom(0.5, () => battle.applyEnemyAbility(tank, 'ward_circle', tank.x, tank.y));
-    assert.ok(tank.status.includes('shell') && near.status.includes('shell'));
-    assert.ok(!far.status.includes('shell'), 'only adjacent allies');
+    assert.ok(tank.status.includes('protect') && near.status.includes('protect'));
+    assert.ok(!far.status.includes('protect'), 'only adjacent allies');
 
     const warded = unit('W', 'bastion', 'player', 3, 3, { reaction: 'mana_shell' });
     const caster = unit('M', 'shadow_mage', 'enemy', 5, 3, { mp: 999 });
     const b2 = new TacticalBattle(map, [warded, caster]);
     withRandom(0.1, () => b2.applyEnemyAbility(caster, 'rune_arrow', warded.x, warded.y));   // an instant spell
-    assert.ok(warded.status.includes('shell'));
+    assert.ok(warded.status.includes('protect'));
 });
 
 // ---- Movement ----

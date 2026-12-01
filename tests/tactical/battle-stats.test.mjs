@@ -179,3 +179,61 @@ test('keeping the stats never changes how a fight goes', () => {
     // WHEN / THEN: the two play out identically
     assert.deepEqual(fight(true), fight(false));
 });
+
+// ---- Key moments (battle-breakdown.js keyMoments) ----
+import { keyMoments } from '../../js/tactical/battle-breakdown.js';
+import { finishIntent } from '../../js/tactical/ai/executor.js';
+
+test('the biggest hit is kept per side, and hits from above count as high ground', () => {
+    // GIVEN: a player and an enemy side by side
+    const hero = unit('Hero', 'goblin', 'player', 0, 0, { atk: 30 });
+    const foe = unit('Foe', 'goblin', 'enemy', 1, 0, { atk: 60 });
+    const battle = new TacticalBattle(field(), [hero, foe]);
+
+    // WHEN: each strikes the other once, the player from two levels up
+    withRandom(0.5, () => {
+        battle.applyEnemyAbility(foe, 'attack', 0, 0);
+        hero.z = 2;
+        battle.applyEnemyAbility(hero, 'attack', 1, 0);
+    });
+
+    // THEN: each side has its own biggest hit, and the player's damage is all from high ground
+    const mine = battle.stats.topHits.player, theirs = battle.stats.topHits.enemy;
+    assert.equal(mine.sourceId, hero.id);
+    assert.equal(theirs.sourceId, foe.id);
+    assert.equal(battle.stats.highGround.get(hero.id), rowOf(battle, 'player', 'Hero').dealt);
+    assert.equal(battle.stats.highGround.get(foe.id) ?? 0, 0);
+    const lines = keyMoments(battle.stats).map(l => l.text);
+    assert.ok(lines.some(t => t.startsWith('Biggest hit: Hero')), lines.join('\n'));
+    assert.ok(lines.some(t => t.includes('from high ground')), lines.join('\n'));
+});
+
+test('rules fired are counted once per turn taken, by label', () => {
+    // GIVEN: a battle and a planned turn whose trace names two rules
+    const hero = unit('Hero', 'goblin', 'player', 0, 0);
+    const foe = unit('Foe', 'goblin', 'enemy', 5, 0);
+    const battle = new TacticalBattle(field(), [hero, foe]);
+    const intent = { move: null, act: { kind: 'wait' }, trace: [
+        { ruleId: 'r1', label: 'Close in', kind: 'move' }, { ruleId: 'r2', label: 'Wait', kind: 'wait' }] };
+
+    // WHEN: the turn is carried out twice
+    finishIntent(hero, intent, battle);
+    finishIntent(hero, intent, battle);
+
+    // THEN: each rule counts twice, under its label
+    assert.deepEqual(battle.stats.ruleCounts(hero), { 'Close in': 2, 'Wait': 2 });
+});
+
+test('a knockout prevented shows as a key moment', () => {
+    // GIVEN: stats with one save by an ally
+    const hero = unit('Hero', 'goblin', 'player', 0, 0);
+    const pal = unit('Pal', 'goblin', 'player', 1, 0);
+    const battle = new TacticalBattle(field(), [hero, pal, unit('Foe', 'goblin', 'enemy', 5, 0)]);
+
+    // WHEN: the ally keeps the hero up
+    battle.stats.saved(hero, pal, 'reaction');
+
+    // THEN: the line names both
+    const lines = keyMoments(battle.stats).map(l => l.text);
+    assert.ok(lines.includes('Knockout prevented: Pal kept up Hero.'), lines.join('\n'));
+});

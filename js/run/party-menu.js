@@ -22,6 +22,8 @@ import { loadPlans, plannedNext, memberPlan, planJobFor, stepLabel } from './ski
 import { renderSkillPlanEditor } from '../ui/skill-plan-panel.js';
 import { buildNext, buildSummary, pointsToSpend, spendsAutomatically, buildFromValue, buildsFor, buildPreview } from './builds.js';
 import { buildChoiceHtml, defaultChoice } from '../ui/build-picker.js';
+import { stanceHtml, wireStancePickers } from '../ui/stance-picker.js';
+import { addedRulesHtml } from '../ui/behavior-preview.js';
 
 const NUMERAL = ['', 'I', 'II', 'III'];
 
@@ -94,6 +96,7 @@ export class PartyMenu {
         for (const [k, label] of STATS) html += `<div><span data-tip="${esc(statTip(k))}" style="color:#778;cursor:help;">${label}</span> <span style="color:#ddd;">${unit[k]}</span></div>`;
         html += `</div>`;
 
+        html += stanceHtml(m);
         html += this._promotionHtml(m);
         html += this._skillsHtml(m);
         html += this._slotsHtml(m);
@@ -102,6 +105,9 @@ export class PartyMenu {
         const body = this.modal.show(html, { width: 520, onBack: () => this.showList(), onClose: this.onClose, view: `member:${name}` });
         wireTips(body);
         drawSprites(body, run.party, this.skin);
+        wireStancePickers(body, (who, stance) => {
+            if (run.setStance(who, stance)) { this._changed(); this.showMember(m.name); }
+        });
         body.querySelectorAll('[data-learn]').forEach(b => b.addEventListener('click', () => {
             if (run.learn(m.name, b.dataset.learn)) { Sound.playSfx('skill_learned'); this._changed(); this.showMember(m.name); }
         }));
@@ -164,7 +170,7 @@ export class PartyMenu {
             else if (m.build?.mode === 'focus') text += ` · <span style="color:#6a6;">every skill bought</span>`;
             return `<div style="display:flex;gap:6px;align-items:center;justify-content:space-between;margin:8px 0 2px;font-size:11px;">
                 <span>${text}</span>
-                <span style="display:flex;gap:4px;">${button('data-edit-build', 'Change build')}${button('data-edit-plan', 'Edit skill plan')}</span>
+                <span style="display:flex;gap:4px;">${button('data-edit-build', 'Change build')}${m.build?.mode === 'plan' ? button('data-edit-plan', 'Edit skill plan') : ''}</span>
             </div>`;
         }
         const next = plannedNext(m, plans);
@@ -207,6 +213,7 @@ export class PartyMenu {
             html += `<div style="margin-top:6px;">
                 ${buttons}
                 <div style="color:#888;font-size:10px;line-height:1.4;">${esc(jobDesc(job))}<br><span style="color:#99a;">Skills: ${esc(kit)}</span></div>
+                ${addedRulesHtml(m, { job }, esc)}
             </div>`;
         }
         return html + `</div>`;
@@ -245,6 +252,7 @@ export class PartyMenu {
                     <div style="flex:1;">
                         <div style="color:${learned ? '#ddd' : '#999'};">${skill.requires ? '<span style="color:#446;">↳ </span>' : ''}${esc(abilityName(shown))}${tag}${req}</div>
                         <div style="color:#667;font-size:10px;line-height:1.4;">${esc(abilityTooltip(shown))}</div>
+                        ${learned ? '' : addedRulesHtml(m, { extra: [key] }, esc)}
                     </div>
                     <div style="flex-shrink:0;">${right}</div>
                 </div>`;

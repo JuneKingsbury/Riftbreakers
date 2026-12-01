@@ -88,11 +88,10 @@ export function hitShake(damage, target) {
 
 // Statuses with their own sprite when they land.
 const STATUS_SPRITES = {
-    protect: 'spell_shield', shell: 'spell_shield', reflect: 'spell_shield', slipped: 'spell_shield',
+    protect: 'spell_shield', reflect: 'spell_shield', slipped: 'spell_teleport',
     haste: 'speed_trail', regen: 'health_regen', reraise: 'spell_divination',
     slow: 'freezing', stun: 'mental_break', sleep: 'mental_break', charm: 'mental_break',
-    berserk: 'mental_break', doom: 'death', frog: 'spell_teleport',
-    hidden: 'spell_teleport', taunted: 'danger',
+    doom: 'death', taunted: 'danger',
     silence: 'mental_break', enfeebled: 'damage_flash',
 };
 
@@ -117,12 +116,8 @@ const STATUS_LOOKS = {
         speed: [0.05, 0.12], up: [0.2, 0.3], gravity: -0.05, life: [1, 1.3], radius: 0.08, wobble: 0.08, alpha: 0.75 } },
     stun:      { glyph: '✦', color: '#fe5', aura: { every: 180, y: 1.0, layer: 'spark', count: 1, colors: ['#ffffff', '#fff06a', '#ffd84a'],
         speed: [0.3, 0.5], up: [0, 0.05], life: [0.25, 0.35], radius: 0.06 } },
-    berserk:   { glyph: '‼', color: '#f54', aura: { every: 260, y: 0.4, layer: 'spark', count: 2, colors: ['#ffd0a0', '#ff6a3a', '#e02a1a'],
-        speed: [0.1, 0.25], up: [0.4, 0.7], life: [0.3, 0.45], radius: 0.22 } },
     charm:     { glyph: '♥', color: '#f8c', aura: { every: 480, y: 0.8, layer: 'mote', count: 1, colors: ['#ffd8ee', '#ff8cc8', '#ff4aa0'],
         speed: [0, 0.08], up: [0.25, 0.4], gravity: -0.05, life: [0.8, 1.1], radius: 0.2, wobble: 0.05 } },
-    frog:      { glyph: '≈', color: '#7d5', aura: { every: 700, y: 0.3, layer: 'mote', count: 1, colors: ['#d8ffb0', '#8ad84a', '#4a9a2a'],
-        speed: [0.05, 0.12], up: [0.15, 0.3], gravity: 0.1, life: [0.5, 0.7], radius: 0.15, alpha: 0.7 } },
     enfeebled: { glyph: '⇣', color: '#e86', aura: { every: 600, y: 0.8, layer: 'mote', count: 1, colors: ['#ffc8a0', '#e8865a'],
         speed: [0, 0.05], up: [-0.3, -0.15], life: [0.6, 0.8], radius: 0.18, alpha: 0.6 } },
     doom:      { glyph: '☠', color: '#f6c', aura: { every: 380, y: 0.7, layer: 'mote', count: 1, colors: ['#c06', '#802', '#3a0a2a'],
@@ -133,17 +128,13 @@ const STATUS_LOOKS = {
         speed: [0.1, 0.3], up: [0.1, 0.3], life: [0.3, 0.45], radius: 0.2 } },
     protect:   { glyph: '◈', color: '#9cf', ward: true, aura: { every: 650, y: 0.5, layer: 'spark', count: 1, colors: ['#ffffff', '#c8e4ff', '#88bbff'],
         speed: [0, 0.05], up: [0, 0.1], life: [0.35, 0.5], radius: 0.32 } },
-    shell:     { glyph: '◎', color: '#d9f', ward: true, aura: { every: 650, y: 0.5, layer: 'spark', count: 1, colors: ['#ffffff', '#ecd0ff', '#c08cff'],
-        speed: [0, 0.05], up: [0, 0.1], life: [0.35, 0.5], radius: 0.32 } },
     regen:     { glyph: '✚', color: '#6f8', aura: { every: 450, y: 0.2, layer: 'mote', count: 1, colors: HEAL_COLORS,
         speed: [0, 0.08], up: [0.4, 0.6], gravity: -0.1, life: [0.7, 0.9], radius: 0.25, wobble: 0.03 } },
     reflect:   { glyph: '◇', color: '#eef', aura: { every: 500, y: 0.55, layer: 'spark', count: 1, colors: ['#ffffff', '#e0f4ff'],
         speed: [0, 0.05], up: [0, 0.05], life: [0.2, 0.3], radius: 0.35 } },
     reraise:   { glyph: '☥', color: '#fe8', aura: { every: 900, y: 0.3, layer: 'mote', count: 1, colors: ['#fffbe0', '#ffe68a'],
         speed: [0, 0.05], up: [0.3, 0.45], gravity: -0.05, life: [0.8, 1], radius: 0.2, alpha: 0.7 } },
-    slipped:   { glyph: '~', color: '#9ef', aura: { every: 650, y: 0.1, layer: 'mote', count: 1, colors: ['#e0f8ff', '#9ee0ff'],
-        speed: [0.15, 0.3], up: [0, 0.05], life: [0.4, 0.6], radius: 0.3, alpha: 0.5 } },
-    hidden:    { glyph: '◌', color: '#99a', aura: { every: 500, y: 0.5, layer: 'mote', count: 1, colors: ['#c8c8d8', '#7a7a8a'],
+    slipped:   { glyph: '◌', color: '#99a', aura: { every: 500, y: 0.5, layer: 'mote', count: 1, colors: ['#c8c8d8', '#7a7a8a'],
         speed: [0, 0.05], up: [0.05, 0.15], life: [0.8, 1.1], radius: 0.35, wobble: 0.05, alpha: 0.35 } },
     defend:    { glyph: '▼', color: '#fd8', ward: true, aura: { every: 700, y: 0.5, layer: 'spark', count: 1, colors: ['#fff6d0', '#ffd88a'],
         speed: [0, 0.05], up: [0, 0.08], life: [0.3, 0.45], radius: 0.3 } },
@@ -173,10 +164,10 @@ export function statusBadges(unit, { withDoom = false } = {}) {
             desc: STATUSES[key]?.desc ?? ENGINE_STATES[key]?.desc ?? '',
             turns: t > 0 && t < 99 ? t : null, harmful: !!STATUSES[key]?.harmful });
     }
-    // Buffs from statuses (Frog, Enfeeble) already have their badge.
+    // Buffs from statuses (Weaken) already have their badge.
     const net = {};
     for (const b of unit?.buffs ?? []) {
-        if (b.key === 'enfeebled' || String(b.key).startsWith('frog_')) continue;
+        if (b.key === 'enfeebled') continue;
         net[b.stat] = (net[b.stat] ?? 0) + b.value;
     }
     for (const [stat, v] of Object.entries(net)) {

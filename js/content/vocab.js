@@ -23,8 +23,8 @@ export const STATS = {
     mdf:   { short: 'MDF',  long: 'MDF',    desc: 'Magic defense.' },
     spd:   { short: 'SPD',  long: 'SPD',    desc: 'Speed: how fast the unit\'s turn gauge (CT) fills.' },
     move:  { short: 'Move', long: 'Move',   desc: 'Tiles the unit can move in a turn.' },
-    eva:   { short: 'EVA',  long: 'EVA',    desc: 'Evasion: the chance, in percent, to dodge physical attacks (modified by facing).' },
-    crit:  { short: 'CRIT', long: 'CRIT',   desc: 'Critical hit chance in percent, on top of the base 5%. Only gear raises it.' },
+    eva:   { short: 'EVA',  long: 'EVA',    desc: 'Evasion: the chance, in percent, to dodge physical attacks.' },
+    crit:  { short: 'CRIT', long: 'CRIT',   desc: 'Critical hit chance in percent. Units start with none: only gear and skills give it.' },
     mpRegen: { short: 'MP/turn', long: 'MP per turn', desc: 'MP recovered at the start of each of the unit\'s turns: 3, plus gear. Units without MP recover none.' },
 };
 
@@ -48,22 +48,22 @@ export const STATUSES = {
     silence:   { name: 'Silence',  harmful: true,  desc: 'Cannot use magic skills or magic reactions.' },
     sleep:     { name: 'Sleep',    harmful: true,  desc: 'Skips turns and cannot react. Any damage wakes the unit.' },
     stun:      { name: 'Stun',     harmful: true,  desc: 'Loses its next turn and cannot react.' },
-    berserk:   { name: 'Berserk',  harmful: true,  desc: 'Can only attack the nearest enemy.' },
     charm:     { name: 'Charm',    harmful: true,  desc: 'Fights for the other side and cannot react.' },
-    frog:      { name: 'Frog',     harmful: true,  desc: 'Turned into a frog: ATK and MAT drop by 60% and DEF by 50%.' },
-    enfeebled: { name: 'Enfeeble', harmful: true,  desc: 'ATK is lowered by 5.' },
+    enfeebled: { name: 'Weaken',   harmful: true,  desc: 'ATK and MAT are lowered by 25%.' },
     doom:      { name: 'Doom',     harmful: true,  desc: 'Falls when the countdown runs out, unless cured first. A boss loses a quarter of its max HP instead.' },
     taunted:   { name: 'Taunt',    harmful: true,  desc: 'Must attack the unit that taunted it if it can.' },
     // Helpful
     haste:     { name: 'Haste',    harmful: false, desc: 'The turn gauge fills 50% faster.' },
-    protect:   { name: 'Protect',  harmful: false, desc: 'Takes 25% less physical damage.' },
-    shell:     { name: 'Shell',    harmful: false, desc: 'Takes 25% less magic damage.' },
+    protect:   { name: 'Protect',  harmful: false, desc: 'Takes 20% less damage of every kind.' },
     regen:     { name: 'Regen',    harmful: false, desc: 'Heals about 8% of max HP at the start of each turn.' },
     reflect:   { name: 'Reflect',  harmful: false, desc: 'Enemy spells bounce back at their caster (unless the spell ignores Reflect).' },
-    reraise:   { name: 'Reraise',  harmful: false, desc: 'The first knockout leaves the unit standing at 1 HP instead.' },
-    slipped:   { name: 'Slipped',    harmful: false, desc: 'The next physical attack against the unit misses.' },
-    hidden:    { name: 'Hidden',   harmful: false, desc: 'Enemies cannot see or target the unit until it acts.' },
+    reraise:   { name: 'Undying',  harmful: false, desc: 'The first knockout leaves the unit standing at 1 HP instead.' },
+    slipped:   { name: 'Veiled',   harmful: false, desc: 'The next attack against the unit misses, physical or magic.' },
 };
+
+// Statuses merged into others (Nov 2026), old key → current key. inflictStatus and saved
+// tactics (script-validate.js upgradeScript) read old keys through this. Berserk was dropped.
+export const STATUS_ALIASES = { shell: 'protect', hidden: 'slipped', frog: 'enfeebled' };
 
 // States the engine sets on its own. Content does not inflict these (except `defend`, which
 // a reaction may grant with selfStatus), but tactics scripts can check for them.
@@ -255,6 +255,8 @@ const ABILITY = {
     ctGain: num('Adds this much to the target\'s turn gauge (negative: delays it).'),
     selfCtGain: num('Adds this much to the user\'s own turn gauge after use.'),
     swapPlaces: bool('The user and the target trade places.'),
+    shove: num('Tiles a damaging hit shoves the target (negative: pulls it closer). Into a pit, it falls out of the battle; into a wall, it takes extra damage (forced-move.js).'),
+    shoveFrom: oneOf(['user', 'center'], 'Shove away from the user (default) or from the centre of the area.'),
     terrainEffect: obj({
         setType: ref('material', 'Material the tiles become.'),
         raise: num('Blocks stacked on top.'),
@@ -318,10 +320,14 @@ const ABILITY = {
     attackProc: statusFor,
     statusImmune: list(ref('status', ''), 'Statuses that cannot be inflicted on you.'),
     statusDurationBonus: num('Extra turns on statuses you inflict.'),
-    surviveLethal: bool('Once per battle, a killing blow leaves you at 1 HP.'),
+    shoveImmune: bool('Shoves and pulls never move you.'),
+    noFallDamage: bool('Long drops from a shove don\'t hurt you.'),
+    attackShove: num('Your single-target melee physical hits shove the target this many tiles.'),
+    surviveLethal: bool('Starts every battle with Undying: the first killing blow leaves you at 1 HP.'),
     chargeMult: num('Charge time multiplier.'),
     xpMult: num('XP multiplier after a won battle.'),
     turnRegenHp: num('HP healed at the start of each turn.'),
+    deathTimerBonus: num('Extra turns you can be revived in once knocked out (normally 3).'),
     turnAlliesBuff: list(buff, 'Buffs for the owner and adjacent allies at the start of each of the owner\'s turns.'),
     summonBoost: num('Your summons gain this fraction to HP, ATK and MAT.'),
     mpOnFall: num('MP gained whenever another unit falls.'),
@@ -388,7 +394,7 @@ const JOB = {
     // Enemies and summons
     abilities: list(ref('ability', ''), 'Enemies: the fixed ability list it fights with.'),
     passives: list(ref('ability', ''), 'Enemies: reaction, support or movement abilities it always has.'),
-    battleStart: list(statusFor, 'Enemies: statuses it starts every battle with (only ones without side effects, e.g. reflect, protect, shell, regen).'),
+    battleStart: list(statusFor, 'Enemies: statuses it starts every battle with (only ones without side effects, e.g. reflect, protect, regen).'),
     inert: bool('Summons: never acts (Mirror Image\'s copies).'),
     lure: num('Summons: how strongly enemies prefer to attack it.'),
 };
@@ -420,6 +426,7 @@ const TRIGGER = obj({
     status: statusFor,
     healPct: num('Heals the holder this fraction of its max HP.'),
     mp: num('MP restored to the holder.'),
+    ct: num('CT (turn gauge) the holder gains, up to full.'),
     buffs: list(buff, 'Buffs for the holder, refreshed rather than stacked.'),
     text: str('Floating text when it fires (default: the relic\'s name).'),
 }, 'When something happens in battle, an effect on the holder.');
@@ -436,6 +443,8 @@ const RELIC = {
     extraItemChoice: bool('Battle rewards offer one more item to choose from.'),
     passives: list(ref('ability', ''), 'Reaction, support or movement abilities every member has on top of their own.'),
     triggers: list(TRIGGER, 'Battle triggers every member has (each fires for that member).'),
+    transmuteBonus: bool('Transmute offers four items, up to two rarities better.'),
+    retired: bool('No longer found. Kept so runs that already hold it keep working.'),
     acts: list(oneOf([1, 2, 3, 4], ''), 'Acts it can be found in. Default: all.'),
     realms: list(ref('realm', ''), 'Realms it can be found in. Default: all.'),
 };

@@ -8,7 +8,7 @@ export const realm = {
     id: 'crystal_caves', name: 'Crystal Caves',
     blurb: 'A maze of tunnels full of great crystal deposits and little else, if you can stomach a tight squeeze. There is no sign of an entrance, only a way down.',
     look: { sky: '#161c2c', mapBg: '#1b2235', blocks: { grass: [['stone', 4], ['crystal_floor', 1]], dirt: 'gravel_path', wall: 'crystal', water: 'water' } },
-    maps: ['crystal_grotto', 'mountain_pass', 'volcano_plateau', 'crossroads'],
+    maps: ['crystal_grotto', 'mountain_pass', 'volcano_plateau', 'crossroads', 'cliff_terraces'],
     bosses: ['boss_crystal_warden', 'boss_crystal_colossus'],
     // Realms whose fights and events this realm also fields, retuned for its act. Keep the
     // order: seeded runs pick fights from the combined list by position.

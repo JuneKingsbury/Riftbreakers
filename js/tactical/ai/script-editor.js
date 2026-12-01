@@ -8,9 +8,9 @@
 import { JOB_STATS, ABILITIES } from '../data-registry.js';
 import {
     CONDITIONS, COMPARATORS, STATUS_OPTIONS, TILE_TYPES, ABILITY_CATEGORIES,
-    SIDES, PICKS, FILTER_KINDS, MOVE_MODES, ACTION_KINDS, FACINGS, POSITIONING, sideForAbility, scriptUsable, paramLabel,
+    SIDES, PICKS, FILTER_KINDS, MOVE_MODES, ACTION_KINDS, POSITIONING, sideForAbility, scriptUsable, paramLabel,
 } from './blocks.js';
-import { MAX_RULES, CODEX_RULES } from './script-runtime.js';
+import { MAX_RULES, CODEX_RULES, ruleLabel } from './script-runtime.js';
 
 // A class id as players see it: 'field_surgeon' → "Field Surgeon".
 const classLabel = (job) => String(job || '').replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase());
@@ -55,7 +55,6 @@ function defaultAction(kind) {
     switch (kind) {
         case 'ability': return { do: 'ability', ability: 'best_damage', target, approach: true };
         case 'move':    return { do: 'move', mode: 'toward', target };
-        case 'pivot':   return { do: 'pivot', facing: 'toward_target', target };
         default:        return { do: kind };
     }
 }
@@ -78,8 +77,10 @@ function setPath(obj, path, value) {
 export class ScriptEditor {
     // characters: the live party (worldMap.party): { name, job, jp, learned, loadout, ... } (see loadout.js).
     // codex: the Tactician's Codex unlock (more rules, and a shared template).
-    constructor(characters, { onSaved, codex = false } = {}) {
+    constructor(characters, { onSaved, codex = false, ruleStats = null } = {}) {
         this._chars = characters;
+        // How often each rule has fired this run (RunState.ruleStats), by member name and label.
+        this._ruleStats = ruleStats;
         this._onSaved = onSaved || null;
         this._codex = codex;
         this._maxRules = codex ? CODEX_RULES : MAX_RULES;
@@ -229,14 +230,12 @@ export class ScriptEditor {
             html += ' ' + this._select(Object.keys(MOVE_MODES), a.mode, `${base}.mode`, k => MOVE_MODES[k]);
             if (a.mode === 'keep_range') html += ` distance <input type="number" data-bind="${base}.range" data-kind="number" value="${esc(a.range ?? 3)}" style="${FIELD}width:44px;">`;
             if (a.mode !== 'high_ground') html += this._positioning(a, base);
-        } else if (a.do === 'pivot') {
-            html += ' ' + this._select(FACINGS, a.facing ?? 'toward_target', `${base}.facing`, k => k.replace('_', ' '));
         }
         // Summons choose their own tile, so they have no target to edit.
         const picksOwnTile = a.do === 'ability' && sideForAbility(a.ability) === null && (a.ability === 'best_summon' || ABILITIES[a.ability]?.isSummon);
         // Regrouping always heads for the nearest ally.
         const noTarget = picksOwnTile || (a.do === 'move' && a.mode === 'regroup');
-        if ((a.do === 'ability' || a.do === 'move' || a.do === 'pivot') && !noTarget) {
+        if ((a.do === 'ability' || a.do === 'move') && !noTarget) {
             html += `<div style="margin-top:3px;">${this._targetEditor(rule, i, ctx)}</div>`;
         }
         return html;
@@ -269,6 +268,17 @@ export class ScriptEditor {
             ${stale}</select>`;
     }
 
+    // "Fired 14× in 5 battles", or a dimmed "Never fired" once a rule has had 3 battles to.
+    // Renaming or changing a rule starts its count over.
+    _fireBadge(rule) {
+        const s = rule.then && this._ruleStats?.[this._selected]?.[ruleLabel(rule)];
+        if (!s?.battles) return '';
+        const battles = `${s.battles} battle${s.battles === 1 ? '' : 's'}`;
+        if (s.fired > 0) return `<span style="color:#8a8;font-size:10px;white-space:nowrap;" data-tip="Turns this rule decided, over the battles it has been in your tactics this run.">Fired ${s.fired}× in ${battles}</span>`;
+        if (s.battles < 3) return '';
+        return `<span style="color:#777;font-size:10px;white-space:nowrap;" data-tip="This rule hasn't decided a turn yet this run. A rule above it may always win, or its condition may never come up.">Never fired (${battles})</span>`;
+    }
+
     _rule(rule, i, problems, ctx) {
         const mine = problems.filter(p => p.rule === i);
         const complex = !(rule.when && Array.isArray(rule.when.args) && rule.when.args.every(isSimple));
@@ -277,6 +287,7 @@ export class ScriptEditor {
                 <span style="color:#88a;">${i + 1}.</span>
                 <label><input type="checkbox" data-bind="rules.${i}.enabled" data-kind="check"${rule.enabled !== false ? ' checked' : ''}> on</label>
                 <input type="text" data-bind="rules.${i}.label" data-kind="text" value="${esc(rule.label ?? '')}" placeholder="name (optional)" maxlength="60" style="${FIELD}flex:1;">
+                ${this._fireBadge(rule)}
                 <button data-act="up" data-rule="${i}" style="${BTN}"${i === 0 ? ' disabled' : ''}>&uarr;</button>
                 <button data-act="down" data-rule="${i}" style="${BTN}"${i === ctx.count - 1 ? ' disabled' : ''}>&darr;</button>
                 <button data-act="del-rule" data-rule="${i}" style="${BTN}color:#f88;">&times;</button>

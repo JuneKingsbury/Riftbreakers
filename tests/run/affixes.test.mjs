@@ -78,7 +78,7 @@ test("the leader's affixes go before its name, but its sprite is still found by 
 test('affixes give the leader their statuses, passives and stats', () => {
     const plain = leaderWith([]);
 
-    assert.ok(['protect', 'shell'].every(s => leaderWith(['shielded']).status.includes(s)), 'Shielded starts protected');
+    assert.ok(leaderWith(['shielded']).status.includes('protect'), 'Shielded starts protected');
     assert.ok(leaderWith(['regenerating']).status.includes('regen'));
     const hasted = leaderWith(['hasted']);
     assert.ok(hasted.status.includes('haste'));

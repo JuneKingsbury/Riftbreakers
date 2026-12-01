@@ -42,7 +42,7 @@ export const UNLOCKS = {
     purse_2:         { name: 'Heavy Purse', cost: 100, requires: 'purse_1', desc: 'Start each run with another 50 gold.' },
     veterans:        { name: 'Veterans', cost: 120, desc: 'Your starting party begins at level 2, with one more skill point to spend.' },
     heirloom:        { name: 'Heirloom', cost: 130, desc: 'Start each run by choosing one of three common relics.' },
-    drillmaster:     { name: 'Master Trainer', cost: 80, desc: 'Training gives 50% more XP, and enchanting also gives everyone 25 XP.' },
+    drillmaster:     { name: 'Master Trainer', cost: 80, desc: 'Training gives 50% more XP, and transmuting also gives everyone 25 XP.' },
     recruiter:       { name: 'Recruiter', cost: 70, desc: 'Recruit nodes offer four candidates instead of three.' },
     fine_wares:      { name: 'Fine Wares', cost: 90, desc: 'Shops stock one more item and carry uncommon gear more often.' },
     relic_lore:      { name: 'Relic Lore', cost: 140, desc: 'Elites can drop rare relics.' },

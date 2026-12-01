@@ -13,6 +13,7 @@ import { isConscious, isDead, faceToward } from '../units.js';
 import { estimateAbilityEffect } from './estimate.js';
 import { NEGATIVE_STATUSES, isHelpful } from '../abilities.js';
 import * as Q from './queries.js';
+import { predictShove, edgeRisk, nearEdge } from '../forced-move.js';
 import { evalCond, describeCond, ACTION_KINDS, MOVE_MODES } from './blocks.js';
 import { RANGED_ROLES } from './default-scripts.js';
 import { JOB_DATA } from '../../content/jobs.js';
@@ -66,6 +67,11 @@ function pickFrom(pick, cands, ctx) {
         }
         case 'last_target':
             return cands.find(c => c.id === me._lastTargetId) ?? Q.nearest(me, cands);
+        // Someone a shove would send over: the nearest of those, else just the nearest.
+        case 'near_edge': {
+            const risky = cands.filter(c => nearEdge(ctx.map, ctx.units.filter(u => u !== c), c));
+            return Q.nearest(me, risky.length ? risky : cands);
+        }
         default:               return Q.nearest(me, cands);
     }
 }
@@ -89,8 +95,7 @@ export function resolveTarget(sel, ctx) {
         cands = wantsDown
             ? ctx.units.filter(u => u.team !== ctx.self.team && Q.hasStatus(u, 'unconscious'))
             : Q.enemiesOf(ctx.self, ctx.units);
-        // Hidden enemies (Vanish) can't be picked; a taunted unit must go after its taunter.
-        cands = cands.filter(c => !Q.hasStatus(c, 'hidden'));
+        // A taunted unit must go after its taunter.
         if (!wantsDown && Q.hasStatus(ctx.self, 'taunted')) {
             const taunter = cands.find(c => c.id === ctx.self._tauntedBy);
             if (taunter) cands = [taunter];
@@ -151,7 +156,9 @@ function fireScore(t, target, style, ctx) {
     const d = Q.distance(t, target);
     if (style !== 'careful') return -d * 1000 + Q.distance(t, ctx.self);
     const pos = positionInfo(ctx);
-    return threatAt(t, pos) * 1e6 + Math.max(0, leadAt(t, target, pos) - LEAD_LIMIT) * 1e4 - d * 1000 + Q.distance(t, ctx.self);
+    // A tile one shove from a pit is as bad as one more enemy in reach.
+    const edge = edgeRisk(ctx.map, ctx.units, ctx.self, t);
+    return (threatAt(t, pos) + edge) * 1e6 + Math.max(0, leadAt(t, target, pos) - LEAD_LIMIT) * 1e4 - d * 1000 + Q.distance(t, ctx.self);
 }
 
 // Fire tile for an ability that can hit `target` from any of `keys` this turn.
@@ -174,7 +181,7 @@ function bestTile(keys, target, mode, ctx) {
     for (const key of keys) {
         const t = parseKey(key);
         const d = Q.distance(t, target);
-        const score = (mode === 'far' ? -d : d) * 1000 + Q.distance(t, ctx.self);
+        const score = edgeRisk(ctx.map, ctx.units, ctx.self, t) * 1e5 + (mode === 'far' ? -d : d) * 1000 + Q.distance(t, ctx.self);
         if (score < bestScore) { best = t; bestScore = score; }
     }
     return best;
@@ -293,7 +300,10 @@ function scoreAbility(key, choice, target, ctx) {
     if (choice === 'best_damage' && ab.applyStatus === 'poison' && !Q.hasStatus(target, 'poison')) {
         score += hits * Math.round(target.maxHp * POISON_TICK) * (ab.statusDuration ?? 3);
     }
-    if (choice === 'best_damage' && damage >= target.hp) score += KILL_BONUS;
+    // A shove into a pit ends the target as surely as a kill.
+    const fell = choice === 'best_damage' && ab.shove
+        && predictShove(ctx.map, ctx.units, target, ab.shove, ab.shoveFrom === 'center' ? target : ctx.self).fell;
+    if (choice === 'best_damage' && (damage >= target.hp || fell)) score += KILL_BONUS;
     else if (choice === 'best_damage' && ab.buffs?.some(b => b.value < 0) && !Q.hasBuff(target, key)) score *= DEBUFF_BONUS;
     if (ab.chargeTime > 0) score *= CHARGE_PENALTY;
     return score;
@@ -448,22 +458,10 @@ function planMove(action, target, ctx, approach = false) {
     return { kind: 'move', dest: best, approach };
 }
 
-function planPivot(action, target, ctx) {
-    let facing = action.facing ?? 'toward_target';
-    if (facing === 'toward_target') {
-        if (!target) return null;
-        const probe = { x: ctx.self.x, y: ctx.self.y, facing: ctx.self.facing };
-        faceToward(probe, target.x, target.y);
-        facing = probe.facing;
-    }
-    return facing === ctx.self.facing ? null : { kind: 'pivot', facing };
-}
-
 function planAction(action, target, ctx) {
     switch (action.do) {
         case 'ability': return planAbility(action, target, ctx);
         case 'move':    return planMove(action, target, ctx);
-        case 'pivot':   return planPivot(action, target, ctx);
         case 'defend':  return { kind: 'defend' };
         case 'wait':    return { kind: 'wait' };
         default:        return null;
@@ -487,6 +485,11 @@ function withPosition(unit, x, y, z, facing) {
 // Runs a script for `unit` and returns the intent:
 //   { move: {x,y,z}|null, pivot: facing|null, act: ability|defend|wait|null, trace: [...] }
 // `units` is the list of non-dead units, `map` the battle map.
+// A rule's name as the trace, log and rule editor show it.
+export function ruleLabel(rule) {
+    return rule.label || `${describeCond(rule.when)} → ${describeAction(rule.then)}`;
+}
+
 export function runScript(script, unit, units, map) {
     const intent = { move: null, pivot: null, act: null, trace: [] };
     settleZ(map, units);
@@ -504,7 +507,7 @@ export function runScript(script, unit, units, map) {
         if (rule.enabled === false || !rule.then) continue;
         const ctx = { self, units: list, map, hasMoved, target: null };
         if (rule.then.target) ctx.target = resolveTarget(rule.then.target, ctx);
-        else if (rule.then.do === 'ability' || rule.then.do === 'move' || rule.then.do === 'pivot') {
+        else if (rule.then.do === 'ability' || rule.then.do === 'move') {
             ctx.target = resolveTarget(DEFAULT_TARGET, ctx);
         }
         if (!evalCond(rule.when, ctx)) continue;
@@ -513,7 +516,7 @@ export function runScript(script, unit, units, map) {
 
         const entry = {
             ruleId: rule.id,
-            label: rule.label || `${describeCond(rule.when)} → ${describeAction(rule.then)}`,
+            label: ruleLabel(rule),
             kind: plan.kind,
         };
 
@@ -521,13 +524,6 @@ export function runScript(script, unit, units, map) {
             intent.move = { x: plan.dest.x, y: plan.dest.y, z: plan.dest.z };
             hasMoved = true;
             moveSelf(plan.dest.x, plan.dest.y, plan.dest.z, self.facing);
-            intent.trace.push(entry);
-            continue;
-        }
-        if (plan.kind === 'pivot') {
-            intent.pivot = plan.facing;
-            self = { ...self, facing: plan.facing };
-            list = units.map(u => (u === unit ? self : u));
             intent.trace.push(entry);
             continue;
         }

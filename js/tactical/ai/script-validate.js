@@ -1,7 +1,8 @@
 // Structural validation and sanitizing for scripts. Used by the editor to show
 // problems live and by the store so a corrupted save can never reach the interpreter.
 import { ABILITIES } from '../data-registry.js';
-import { CONDITIONS, ABILITY_CATEGORIES, ACTION_KINDS, MOVE_MODES, SIDES, PICKS, FILTER_KINDS, FACINGS, POSITIONING } from './blocks.js';
+import { STATUS_ALIASES } from '../../content/vocab.js';
+import { CONDITIONS, ABILITY_CATEGORIES, ACTION_KINDS, MOVE_MODES, SIDES, PICKS, FILTER_KINDS, POSITIONING, RETIRED_ACTIONS } from './blocks.js';
 import { CODEX_RULES } from './script-runtime.js';
 
 const MAX_COND_DEPTH = 6;
@@ -54,7 +55,6 @@ export function validateScript(script, unit = null) {
         }
         if (a.do === 'move' && !MOVE_MODES[a.mode]) add(i, 'then', `Unknown move mode "${a.mode}".`);
         if (a.position != null && !POSITIONING[a.position]) add(i, 'then', `Unknown positioning "${a.position}".`);
-        if (a.do === 'pivot' && a.facing && !FACINGS.includes(a.facing)) add(i, 'then', `Unknown facing "${a.facing}".`);
 
         if (a.do === 'ability') {
             const known = ABILITY_CATEGORIES[a.ability] || ABILITIES[a.ability];
@@ -83,11 +83,27 @@ export function hasErrors(problems) {
     return problems.some(p => p.severity !== 'warning');
 }
 
+// Brings a script saved under older rules up to date, in place, so it still validates: rules
+// using a retired action are dropped, and merged statuses are renamed (STATUS_ALIASES). (A
+// script with any error is thrown out whole, so every removed word must be handled here.)
+export function upgradeScript(script) {
+    script.rules = script.rules.filter(r => !RETIRED_ACTIONS.has(r?.then?.do));
+    const walk = (node) => {
+        if (Array.isArray(node)) { node.forEach(walk); return; }
+        if (!node || typeof node !== 'object') return;
+        if (typeof node.status === 'string' && STATUS_ALIASES[node.status]) node.status = STATUS_ALIASES[node.status];
+        Object.values(node).forEach(walk);
+    };
+    walk(script.rules);
+    return script;
+}
+
 // Returns a deep, JSON-clean copy of the script, or null when it has structural errors.
 export function sanitizeScript(raw) {
     let copy;
     try { copy = JSON.parse(JSON.stringify(raw)); } catch { return null; }
     if (!copy || !Array.isArray(copy.rules)) return null;
+    upgradeScript(copy);
     if (hasErrors(validateScript(copy))) return null;
     copy.version = 1;
     copy.rules.forEach((r, i) => { if (!r.id) r.id = `r${i + 1}`; });

@@ -57,6 +57,8 @@ export const TILE_RENDER = {
     bog:     { label: 'Bog water',  char: '~', color: '#4a6a3a', tex: 'terrain:shallow_water', tint: '#90b070', side: '#344a2a', liquid: true, fx: waves('effects:shallow_water_waves', '#a0c080') },
     void_water: { label: 'Void water', char: '~', color: '#2e2258', tex: null, side: '#22183e', liquid: true, fx: waves('effects:water_waves', '#c8b0ff') },
     lava:    { label: 'Lava',       char: '~', color: '#f06a20', tex: null, side: '#8a3010', liquid: true, fx: waves('effects:water_waves', '#ffd040') },
+    // Pits: a dark floor far below, drawn as a flat void. Anyone shoved in is gone.
+    chasm:   { label: 'Chasm',      char: ' ', color: '#07060e', tex: null, side: '#0c0a18', liquid: true },
 };
 
 export function getTileRender(type) {

@@ -7,18 +7,20 @@
 //   passives     Support/reaction/movement skills every member has on top of their own
 //   triggers     Battle triggers every member has (see tactical/triggers.js)
 //   acts, realms Where it can be found (default: anywhere)
+//   retired      No longer found (Nov 2026: the plain stat bumps), but still works in runs
+//                that hold it. New relics should change how a party plays, not add +2 ATK.
 // The order is the order relics are rolled from.
 
 export const RELICS = {
-    iron_ration:      { rarity: 'common', name: 'Iron Ration', statMods: { maxHp: 6, def: 1 },
+    iron_ration:      { retired: true, rarity: 'common', name: 'Iron Ration', statMods: { maxHp: 6, def: 1 },
                         desc: 'Every member has +6 max HP and +1 DEF.' },
-    whetstone:        { rarity: 'common', name: 'Whetstone', statMods: { atk: 2 },
+    whetstone:        { retired: true, rarity: 'common', name: 'Whetstone', statMods: { atk: 2 },
                         desc: 'Every member has +2 ATK.' },
-    focus_crystal:    { rarity: 'common', name: 'Focus Crystal', statMods: { mat: 2 },
+    focus_crystal:    { retired: true, rarity: 'common', name: 'Focus Crystal', statMods: { mat: 2 },
                         desc: 'Every member has +2 MAT.' },
-    stone_heart:      { rarity: 'common', name: 'Stone Heart', statMods: { maxHp: 10 },
+    stone_heart:      { retired: true, rarity: 'common', name: 'Stone Heart', statMods: { maxHp: 10 },
                         desc: 'Every member has +10 max HP.' },
-    mana_font:        { rarity: 'common', name: 'Mana Font', statMods: { maxMp: 10 },
+    mana_font:        { retired: true, rarity: 'common', name: 'Mana Font', statMods: { maxMp: 10 },
                         desc: 'Every member has +10 max MP.' },
     merchants_seal:   { rarity: 'common', name: "Merchant's Seal", goldMult: 1.25,
                         desc: 'Battles give 25% more gold.' },
@@ -26,12 +28,12 @@ export const RELICS = {
                         desc: 'Shop prices are 20% lower.' },
     scholars_tome:    { rarity: 'uncommon', name: "Scholar's Tome", xpMult: 1.25,
                         desc: 'The party earns 25% more XP from battles.' },
-    featherweight:    { rarity: 'uncommon', name: 'Featherweight Charm', statMods: { eva: 5 },
+    featherweight:    { retired: true, rarity: 'uncommon', name: 'Featherweight Charm', statMods: { eva: 5 },
                         desc: 'Every member has +5 EVA.' },
     bulwark_sigil:    { rarity: 'uncommon', name: 'Bulwark Sigil', battleStart: { status: 'protect', duration: 3 },
                         desc: 'Every member starts each battle with Protect for 3 turns.' },
-    silver_veil:      { rarity: 'uncommon', name: 'Silver Veil', battleStart: { status: 'shell', duration: 3 },
-                        desc: 'Every member starts each battle with Shell for 3 turns.' },
+    silver_veil:      { retired: true, rarity: 'uncommon', name: 'Silver Veil', battleStart: { status: 'protect', duration: 3 },
+                        desc: 'Every member starts each battle with Protect for 3 turns.' },
     verdant_charm:    { rarity: 'uncommon', name: 'Verdant Charm', battleStart: { status: 'regen', duration: 3 },
                         desc: 'Every member starts each battle with Regen for 3 turns.' },
     trophy_belt:      { rarity: 'uncommon', name: 'Trophy Belt', extraItemChoice: true,
@@ -41,14 +43,22 @@ export const RELICS = {
     war_banner:       { rarity: 'rare', name: 'War Banner', battleStart: { status: 'haste', duration: 2 },
                         desc: 'Every member starts each battle with Haste for 2 turns.' },
     phoenix_feather:  { rarity: 'rare', name: 'Phoenix Feather', battleStart: { status: 'reraise', duration: 99 },
-                        desc: 'Every member starts each battle with Reraise: the first knockout leaves them at 1 HP.' },
-    crown_of_insight: { rarity: 'rare', name: 'Crown of Insight', statMods: { mat: 3, mdf: 3, maxMp: 8 },
+                        desc: 'Every member starts each battle Undying: the first knockout leaves them at 1 HP.' },
+    crown_of_insight: { retired: true, rarity: 'rare', name: 'Crown of Insight', statMods: { mat: 3, mdf: 3, maxMp: 8 },
                         desc: 'Every member has +3 MAT, +3 MDF and +8 max MP.' },
-    titans_belt:      { rarity: 'rare', name: "Titan's Belt", statMods: { atk: 3, def: 3, maxHp: 12 },
+    titans_belt:      { retired: true, rarity: 'rare', name: "Titan's Belt", statMods: { atk: 3, def: 3, maxHp: 12 },
                         desc: 'Every member has +3 ATK, +3 DEF and +12 max HP.' },
 
     // Relics that change how a party plays: battle triggers (tactical/triggers.js) and
     // passives every member gains. The rare ones below them have a drawback.
+    mirror_shard:     { rarity: 'common', name: 'Mirror Shard', battleStart: { status: 'slipped', duration: 3 },
+                        desc: 'Every member starts each battle Veiled for 3 turns: the first attack against them misses.' },
+    smelling_salts:   { rarity: 'common', name: 'Smelling Salts', passives: ['relic_smelling_salts'],
+                        desc: 'A knocked-out member can be revived for 2 more turns (5 instead of 3).' },
+    bounty_ledger:    { rarity: 'common', name: 'Bounty Ledger', triggers: [{ on: 'kill', ct: 30, text: '+30 CT' }],
+                        desc: 'A member who knocks out an enemy gets their next turn sooner (+30 CT).' },
+    forge_hammer:     { rarity: 'uncommon', name: 'Forge Hammer', transmuteBonus: true,
+                        desc: 'At rest sites, Transmute offers four items instead of three, up to two rarities better.' },
     soul_lantern:     { rarity: 'common', name: 'Soul Lantern', triggers: [{ on: 'enemyDown', mp: 5, text: '+5 MP' }],
                         desc: 'Whenever an enemy is knocked out, every member regains 5 MP.' },
     martyrs_locket:   { rarity: 'uncommon', name: "Martyr's Locket", triggers: [{ on: 'allyDown', status: { status: 'haste', duration: 2 } }],
@@ -73,7 +83,7 @@ export const RELICS = {
                         desc: 'Battle rewards offer one more item and pay 25% more gold, but shop prices are 30% higher.' },
 
     // More boss relics: each a strong pull in one direction, most with a price.
-    riftheart_shard:  { rarity: 'rare', name: 'Riftheart Shard', statMods: { spd: 1, maxHp: -8 },
+    riftheart_shard:  { retired: true, rarity: 'rare', name: 'Riftheart Shard', statMods: { spd: 1, maxHp: -8 },
                         desc: 'Every member has +1 SPD, but -8 max HP.' },
     oath_of_the_fallen: { rarity: 'rare', name: 'Oath of the Fallen', triggers: [{ on: 'allyDown', healPct: 0.2, buffs: [{ stat: 'atk', value: 3, duration: 3 }, { stat: 'mat', value: 3, duration: 3 }] }],
                         desc: 'When a member is knocked out, the others heal 20% of their max HP and gain +3 ATK and MAT for 3 turns.' },
@@ -104,6 +114,11 @@ export const abilities = {
         extends: 'support', name: 'Leech Fang', passiveMpCost: 0, dmgDealt: null,
         lifestealFrac: 0.1,
         desc: 'You heal for 10% of the damage you deal.',
+    },
+    relic_smelling_salts: {
+        extends: 'support', name: 'Smelling Salts', passiveMpCost: 0, dmgDealt: null,
+        deathTimerBonus: 2,
+        desc: 'Once knocked out, you can be revived for 2 more turns.',
     },
     relic_thorns: {
         extends: 'thorn_hide', name: 'Bramble Crown', thornsFrac: 0.25,

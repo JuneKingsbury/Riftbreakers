@@ -21,6 +21,7 @@
 //   relicChoice { relics }                      Heirloom pick at the start of a run
 import { Rng, randomSeed } from './rng.js';
 import { generateActMap, reachableIds } from './map-gen.js';
+import { STANCES } from '../tactical/ai/default-scripts.js';
 import { rollEncounter, realmEncounters, battleRewards, ACT_COUNT, EASY_FIGHTS } from './data/encounters.js';
 import { RELICS, relicStatMods, relicMult, relicsWith } from './data/relics.js';
 import { eventsFor, EVENTS } from './data/events.js';
@@ -31,7 +32,8 @@ import { buildAllocate, buildPromotion, sanitizeBuild, findBuild } from './build
 import { battleScore } from './score.js';
 import { notifySaved } from './save-events.js';
 import { runOptions, BASE_JOBS } from './profile.js';
-import { EQUIPMENT, EQUIP_FIELDS, equipmentStatBonuses, itemPrice, itemRarity, itemName, canEnchant, enchantedKey, enchantLevel } from '../tactical/data/equipment.js';
+import { EQUIPMENT, EQUIP_FIELDS, equipmentStatBonuses, itemPrice, itemRarity, itemName, enchantedKey, enchantLevel, baseItemKey } from '../tactical/data/equipment.js';
+import { ITEM_RARITIES } from '../content/vocab.js';
 import { JOB_STATS, ABILITIES, allowedEquipTypes, jobsOfTier } from '../tactical/data-registry.js';
 import { sanitizeLoadout, learnAbility, upgradeAbility, canPromote, promote, promotionOptions, addXp, levelStatMods } from '../tactical/loadout.js';
 import { rollAffixes } from './data/affixes.js';
@@ -432,6 +434,14 @@ export class RunState {
         return !!m.build && !m.build.promoAsked && this.canPromote(m) && promotionOptions(m).length > 0;
     }
 
+    // Sets how a member fights on automatic behavior (STANCES in default-scripts.js).
+    setStance(memberName, stance) {
+        const m = this.member(memberName);
+        if (!m || !STANCES[stance]) return false;
+        if (stance === 'auto') delete m.stance; else m.stance = stance;
+        return true;
+    }
+
     // Sets a member's build choice ({ mode, focus?, promoFocus? }). Returns false when it isn't valid.
     setBuild(memberName, build) {
         const m = this.member(memberName);
@@ -550,7 +560,7 @@ export class RunState {
     _rollRelics(rarities, count) {
         // Empty Purse runs never find gold or shop relics: they would do nothing.
         const useless = (r) => this.noGold && (r.goldMult || r.shopDiscount);
-        const pool = Object.keys(RELICS).filter(k => rarities.includes(RELICS[k].rarity) && !this.relics.includes(k) && !useless(RELICS[k])
+        const pool = Object.keys(RELICS).filter(k => rarities.includes(RELICS[k].rarity) && !RELICS[k].retired && !this.relics.includes(k) && !useless(RELICS[k])
             && appearsIn(RELICS[k], this.tableAct, this.realmId));
         return this.rng.sample(pool, count);
     }
@@ -602,6 +612,23 @@ export class RunState {
     }
 
     // An event that leads to a fight replaces its pending state with the battle.
+    // Tallies each member's tactics rules over the run, for the rule editor's badges:
+    // ruleStats[name][label] = { battles, fired } (battles the rule was in the script for, and
+    // turns it fired). Rules no longer in the script are dropped.
+    _noteRuleFires(ruleFires) {
+        if (!ruleFires) return;
+        this.ruleStats ??= {};
+        for (const [name, { rules = [], fired = {} }] of Object.entries(ruleFires)) {
+            const old = this.ruleStats[name] ?? {};
+            const next = {};
+            for (const label of new Set(rules)) {
+                const s = old[label] ?? { battles: 0, fired: 0 };
+                next[label] = { battles: s.battles + 1, fired: s.fired + (fired[label] ?? 0) };
+            }
+            this.ruleStats[name] = next;
+        }
+    }
+
     _startEventBattle(kind) {
         this.pending = { kind: 'battle', encounter: this._rollEncounter(kind), fromEvent: true };
     }
@@ -620,6 +647,7 @@ export class RunState {
             return null;
         }
         for (const m of this.party) m.hp = null;
+        this._noteRuleFires(result?.ruleFires);
 
         const base = battleRewards(enc.kind, this.tableAct);
         const xpMult = relicMult(this.relics, 'xpMult');
@@ -777,8 +805,8 @@ export class RunState {
 
     // ---- Rest ----
 
-    // A rest site offers one of: train (XP for everyone) or enchant one item the party owns
-    // (see enchant). Resting also tends any wounds from events.
+    // A rest site offers one of: train (XP for everyone) or transmute one item the party owns
+    // (see transmuteOffer). Resting also tends any wounds from events.
     train() {
         if (this.pending?.kind !== 'rest' || this.pending.used) return false;
         for (const m of this.party) this._grantXp(m, this.options.drillXp);
@@ -788,31 +816,70 @@ export class RunState {
 
     _useRest() {
         this.pending.used = true;
+        delete this.pending.transmute;
         for (const m of this.party) m.hp = null;
     }
 
-    // Enchants one owned item a level (to at most +2): an equipped one, where is
-    // { member, field } (an EQUIP_FIELDS name), or one in the bag, where is { item: key }.
-    // Uses up the rest. With Master Trainer, the party also gains XP.
-    enchant(where) {
-        if (this.pending?.kind !== 'rest' || this.pending.used || !where) return false;
-        let m = null;
-        if (where.member != null) {
-            m = this.member(where.member);
-            const key = m && EQUIP_FIELDS.includes(where.field) ? m.appearance?.[where.field] : null;
-            if (!key || !canEnchant(key)) return false;
+    // Transmute, step one: the item at `where` (an equipped one, { member, field } with an
+    // EQUIP_FIELDS name, or one in the bag, { item: key }) shows what it could become: three
+    // other items for the same slot (four with Forge Hammer) that its wearer (or, from the bag,
+    // someone in the party) can use, of its rarity or one better (two with Forge Hammer). The
+    // offer is kept in pending.transmute, so it can't be rerolled by reloading or by trying
+    // another item; Train is still open until one is taken. Returns the offer or null.
+    transmuteOffer(where) {
+        const p = this.pending;
+        if (p?.kind !== 'rest' || p.used || !where) return null;
+        if (p.transmute) return p.transmute;
+        const m = where.member != null ? this.member(where.member) : null;
+        const key = m ? (EQUIP_FIELDS.includes(where.field) ? m.appearance?.[where.field] : null)
+            : (this.inventory[where.item] ? where.item : null);
+        if (!key || !EQUIPMENT[key]) return null;
+        const forge = this.relics.some(r => RELICS[r]?.transmuteBonus);
+        const choices = this._transmuteChoices(key, m, forge ? 4 : 3, forge ? 2 : 1);
+        if (!choices.length) return null;
+        p.transmute = { where: m ? { member: m.name, field: where.field } : { item: key }, from: key, choices };
+        return p.transmute;
+    }
+
+    // The candidates: same slot, a fit for the wearer, not the same item, rarity up to `steps`
+    // better. Rolled on a stream of their own (the run's seed and floor), so a transmute never
+    // shifts the run's other rolls.
+    _transmuteChoices(key, wearer, count, steps) {
+        const base = baseItemKey(key);
+        const slot = EQUIPMENT[base].slot;
+        const at = ITEM_RARITIES.indexOf(itemRarity(base));
+        const top = Math.min(ITEM_RARITIES.length - 1, at + steps);
+        const fits = (k) => wearer ? this.canEquip(wearer, k) : this.usableByParty(k);
+        const pool = Object.keys(EQUIPMENT).filter(k => k !== base && EQUIPMENT[k].slot === slot && !EQUIPMENT[k].featOnly
+            && ITEM_RARITIES.indexOf(itemRarity(k)) >= at && ITEM_RARITIES.indexOf(itemRarity(k)) <= top && fits(k));
+        const rng = new Rng(((this.seed ^ 0x7A11F00D) + (this.stats.floors + 1) * 2654435761) >>> 0);
+        // Better rarities first in the offer, so there's always something to reach for.
+        const picks = rng.sample(pool, count);
+        // An enchantment carries over to whatever the item becomes.
+        const lv = enchantLevel(key);
+        return picks.sort((a, b) => ITEM_RARITIES.indexOf(itemRarity(b)) - ITEM_RARITIES.indexOf(itemRarity(a)))
+            .map(k => enchantedKey(k, lv));
+    }
+
+    // Transmute, step two: the item becomes `choice` (one of the offer's). Uses up the rest.
+    // With Master Trainer, the party also gains XP.
+    transmute(choice) {
+        const p = this.pending, t = p?.transmute;
+        if (p?.kind !== 'rest' || p.used || !t?.choices.includes(choice)) return false;
+        if (t.where.member != null) {
+            const m = this.member(t.where.member);
+            if (!m || m.appearance?.[t.where.field] !== t.from) return false;
             const before = this.maxHp(m);
-            m.appearance[where.field] = enchantedKey(key, enchantLevel(key) + 1);
+            m.appearance[t.where.field] = choice;
             if (m.hp != null) m.hp = Math.max(1, Math.min(this.maxHp(m), m.hp + this.maxHp(m) - before));
+            sanitizeLoadout(m);
         } else {
-            const key = where.item;
-            if (!this.inventory[key] || !canEnchant(key)) return false;
-            this.removeItem(key);
-            this.addItem(enchantedKey(key, enchantLevel(key) + 1));
+            if (!this.removeItem(t.from)) return false;
+            this.addItem(choice);
         }
-        // Runs saved before enchanting have the Master Trainer bonus as trainXp instead.
+        // Runs saved before this have the Master Trainer bonus as trainXp instead.
         const xp = this.options.enchantXp ?? (this.options.trainXp ? 25 : 0);
-        if (xp) for (const p of this.party) this._grantXp(p, xp);
+        if (xp) for (const m of this.party) this._grantXp(m, xp);
         this._useRest();
         return true;
     }
