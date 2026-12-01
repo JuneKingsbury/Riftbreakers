@@ -10,6 +10,7 @@ import { viewState } from './view-state.js';
 import { UnitSprites } from './unit-sprites.js';
 import { BattleFx } from './battle-fx.js';
 import { perfSettings, pixelRatio } from '../core/perf-settings.js';
+import { drainBar } from '../ui/bar-fx.js';
 import {
     abilityColors, projectileSprite, impactSprite, meleeSprite, isHeavyHit, hitShake, statusSprite, areaStyle,
     statusAura, statusBadges, wardColors, HP_BAR_COLORS,
@@ -130,7 +131,7 @@ const CSS = `
 .tac3d-name.player{color:#9df}.tac3d-name.enemy{color:#f88}
 .tac3d-bar{width:34px;background:#111;box-shadow:0 0 0 1px #000;}
 .tac3d-bar i{display:block;height:100%;}
-.tac3d-hp{height:5px;position:relative}.tac3d-hp i{background:${HP_BAR_COLORS.player}}.tac3d-hp.enemy i{background:${HP_BAR_COLORS.enemy}}
+.tac3d-hp{height:5px}.tac3d-hp i{background:${HP_BAR_COLORS.player}}.tac3d-hp.enemy i{background:${HP_BAR_COLORS.enemy}}
 .tac3d-hp.warded::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.6) 50%,transparent 65%);
     background-size:300% 100%;animation:tac3d-sheen 1.6s linear infinite;}
 @keyframes tac3d-sheen{0%{background-position:150% 0}100%{background-position:-150% 0}}
@@ -1100,9 +1101,10 @@ export class BattleView3D {
         tag.className = 'tac3d-tag';
         tag.innerHTML = `<div class="tac3d-doom" style="display:none"></div>`
             + `<div class="tac3d-name ${unit.team === 'player' ? 'player' : 'enemy'}"></div>`
-            + `<div class="tac3d-cname" style="display:none"></div><div class="tac3d-charge" style="display:none"><i></i></div>`
+            + `<div class="tac3d-cname" style="display:none"></div><div class="tac3d-charge bar-fx-track" style="display:none"><i class="bar-fx"></i></div>`
             + `<div class="tac3d-badges"></div><div class="tac3d-status"></div>`
-            + `<div class="tac3d-bar tac3d-hp ${unit.team === 'player' ? 'player' : 'enemy'}"><i></i></div><div class="tac3d-bar tac3d-mp"><i></i></div>`;
+            + `<div class="tac3d-bar bar-fx-track tac3d-hp ${unit.team === 'player' ? 'player' : 'enemy'}"><b class="bar-fx-ghost"></b><i class="bar-fx"></i></div>`
+            + `<div class="tac3d-bar bar-fx-track tac3d-mp"><b class="bar-fx-ghost"></b><i class="bar-fx"></i></div>`;
         this.overlay.appendChild(tag);
 
         return {
@@ -1116,8 +1118,10 @@ export class BattleView3D {
                 badges: tag.querySelector('.tac3d-badges'),
                 hpBar: tag.querySelector('.tac3d-hp'),
                 hp: tag.querySelector('.tac3d-hp i'),
+                hpGhost: tag.querySelector('.tac3d-hp b'),
                 mpBar: tag.querySelector('.tac3d-mp'),
                 mp: tag.querySelector('.tac3d-mp i'),
+                mpGhost: tag.querySelector('.tac3d-mp b'),
                 name: tag.querySelector('.tac3d-name'),
             },
             src: null, outlineSrc: null, texture: null, outlineTexture: null,
@@ -1434,16 +1438,16 @@ export class BattleView3D {
         const { els, last } = uv;
         const set = (key, val, apply) => { if (last[key] !== val) { last[key] = val; apply(val); } };
         set('name', unit.name, v => { els.name.textContent = v; });
-        set('hp', Math.max(0, Math.min(1, unit.hp / unit.maxHp)), v => { els.hp.style.width = (v * 100) + '%'; });
+        set('hp', Math.max(0, Math.min(1, unit.hp / unit.maxHp)), v => drainBar(els.hp, els.hpGhost, v * 100));
         set('hasMp', unit.maxMp > 0, v => { els.mpBar.style.display = v ? '' : 'none'; });
-        if (unit.maxMp > 0) set('mp', Math.max(0, Math.min(1, unit.mp / unit.maxMp)), v => { els.mp.style.width = (v * 100) + '%'; });
+        if (unit.maxMp > 0) set('mp', Math.max(0, Math.min(1, unit.mp / unit.maxMp)), v => drainBar(els.mp, els.mpGhost, v * 100));
 
         const ch = unit._charging;
         set('charging', !!ch, v => { els.charge.style.display = v ? '' : 'none'; els.cname.style.display = v ? '' : 'none'; });
         if (ch) {
             const color = unit.team === 'player' ? '#0ff' : '#c4f';
             set('chargeColor', color, v => { els.charge.style.color = v; els.cname.style.color = v; });
-            set('chargeFrac', Math.min(1, ch.ct / ch.needed), v => { els.chargeFill.style.width = (v * 100) + '%'; });
+            set('chargeFrac', Math.min(1, ch.ct / ch.needed), v => drainBar(els.chargeFill, null, v * 100));
             set('chargeName', ABILITIES[ch.ability]?.name || 'Charging', v => { els.cname.textContent = v; });
         }
 

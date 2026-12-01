@@ -7,6 +7,7 @@ import { RunState } from '../../js/run/run-state.js';
 import { EQUIPMENT, itemRarity, enchantLevel, baseItemKey } from '../../js/tactical/data/equipment.js';
 import { ITEM_RARITIES } from '../../js/content/vocab.js';
 import { runOptions, newProfile, buyUnlock } from '../../js/run/profile.js';
+import { canOfferEquip } from '../../js/run/equip-options.js';
 
 const newRun = (seed = 1, options) => RunState.create({ jobs: ['warden', 'evoker', 'runebow'], seed, ...(options ? { options } : {}) });
 
@@ -88,6 +89,19 @@ test('training instead keeps the item; a bag item can be transmuted too, and an 
     assert.ok(!run2.inventory['iron_sword+1']);
     assert.equal(run2.inventory[offer.choices[0]], 1);
     assert.equal(enchantLevel(offer.choices[0]), 1);
+    // AND: it's kept as the rest's new item, so the screen can offer to equip it
+    assert.equal(run2.pending.itemGained, offer.choices[0]);
+    assert.ok(canOfferEquip(run2, offer.choices[0]), 'someone can equip it now');
+});
+
+test('transmuting a worn item leaves it worn, with nothing new in the bag to equip', () => {
+    const run = newRun(5);
+    restAt(run);
+    const m = run.party[0];
+    const offer = run.transmuteOffer({ member: m.name, field: 'weaponKey' });
+    assert.ok(run.transmute(offer.choices[0]));
+    assert.equal(m.appearance.weaponKey, offer.choices[0]);
+    assert.equal(run.pending.itemGained, undefined);
 });
 
 test('transmuting needs a rest and an owned item, and never shifts the run\'s own rolls', () => {

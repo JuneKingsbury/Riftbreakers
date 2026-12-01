@@ -6,6 +6,7 @@ import { EQUIPMENT, EQUIP_STAT_KEYS, itemRarity, itemName } from '../tactical/da
 import { Sound } from '../audio/sound.js';
 import { RELICS } from '../content/relics.js';
 import { placeTipAt } from '../ui/tip-place.js';
+import { barHtml } from '../ui/bar-fx.js';
 
 export const FONT = `'Courier New',monospace`;
 
@@ -108,14 +109,12 @@ export function jobDesc(job) {
 export function hpBar(hp, max, width = 100) {
     const frac = Math.max(0, Math.min(1, hp / max));
     const color = frac > 0.6 ? '#4c4' : frac > 0.3 ? '#cc4' : '#d44';
-    return `<div style="width:${width}px;height:6px;background:#222;border:1px solid #333;border-radius:2px;overflow:hidden;display:inline-block;vertical-align:middle;">
-        <div style="width:${Math.round(frac * 100)}%;height:100%;background:${color};"></div></div>`;
+    return barHtml(frac, color, `width:${width}px;height:6px;background:#222;border:1px solid #333;border-radius:2px;display:inline-block;vertical-align:middle;`);
 }
 
 export function xpBar(xp, perLevel, width = 80) {
     const frac = Math.max(0, Math.min(1, xp / perLevel));
-    return `<div style="width:${width}px;height:5px;background:#222;border:1px solid #333;border-radius:2px;overflow:hidden;display:inline-block;vertical-align:middle;">
-        <div style="width:${Math.round(frac * 100)}%;height:100%;background:#7bf;"></div></div>`;
+    return barHtml(frac, '#7bf', `width:${width}px;height:5px;background:#222;border:1px solid #333;border-radius:2px;display:inline-block;vertical-align:middle;`);
 }
 
 // Unspent skill points; glowing when something can be bought with them.

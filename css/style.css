@@ -5150,3 +5150,36 @@ body.portrait .se-panel select, body.portrait .se-panel input { max-width: 100%;
     animation: skill-pop 2.2s ease-out both;
 }
 .skill-pop.promo { color: #fc6; border-color: #a84; background: rgba(24, 18, 6, 0.92); }
+
+/* Shared bars (js/ui/bar-fx.js, ported from Rifthold). Every fill gets the pixel-art dithered
+   sheen: a highlight strip along the top edge and a shadow strip along the bottom, laid over the
+   inline fill color by a pseudo-element so JS can set `background` freely. Live bars also carry a
+   white .bar-fx-ghost behind the fill that recedes after a drop (drainBar). */
+.bar-fx-track {
+    position: relative;
+    overflow: hidden;
+}
+.bar-fx {
+    position: relative;
+    height: 100%;
+}
+.bar-fx-ghost {
+    position: absolute;
+    left: 0;
+    top: 0;
+    height: 100%;
+    width: 0;
+    background: #fff;
+    border-radius: inherit;
+}
+.bar-fx::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    background-image: var(--bar-dither-top), var(--bar-dither-bottom);
+    background-repeat: repeat-x, repeat-x;
+    background-position: top left, bottom left;
+    image-rendering: pixelated;
+    pointer-events: none;
+}

@@ -56,7 +56,7 @@ function bar(value, max, color, isTop, label, name) {
     const w = max > 0 ? Math.max(value > 0 ? 3 : 0, Math.round(value / max * 100)) : 0;
     return `<div title="${esc(`${name}: ${value} ${label.toLowerCase()}`)}" style="display:flex;align-items:center;gap:4px;min-width:0;padding:3px 0;">
         <div style="flex:1;min-width:0;height:8px;position:relative;">
-            <div style="position:absolute;left:0;top:0;bottom:0;width:${w}%;background:${color};border-radius:0 4px 4px 0;"></div>
+            <div class="bar-fx" style="position:absolute;left:0;top:0;bottom:0;width:${w}%;background:${color};border-radius:0 4px 4px 0;"></div>
         </div>
         <span style="font-size:10px;min-width:28px;text-align:right;color:${isTop ? INK : INK_DIM};font-weight:${isTop ? 'bold' : 'normal'};">${value}</span>
     </div>`;

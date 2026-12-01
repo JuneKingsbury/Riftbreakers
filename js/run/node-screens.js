@@ -389,9 +389,11 @@ export class NodeScreens {
         const run = this.run;
         let html = H1('♨ Rest Site', '#8d8');
         if (p.used) {
-            html += SUB('The fire burns low. Time to move on.')
-                + `${this._partyButton()}<button data-continue style="${BTN}${BTN_GOOD}text-align:center;">Continue ›</button>`;
-            this._show(html, (on) => { this._wireParty(on); on('[data-continue]', () => this.hooks.leave()); });
+            html += SUB('The fire burns low. Time to move on.');
+            // A transmuted item from the bag: equip it now, like any other new item.
+            if (p.itemGained) html += this._equipButton(p.itemGained, p);
+            html += `${this._partyButton()}<button data-continue style="${BTN}${BTN_GOOD}text-align:center;">Continue ›</button>`;
+            this._show(html, (on) => { this._wireParty(on); this._wireEquip(on); on('[data-continue]', () => this.hooks.leave()); });
             return;
         }
         const wounded = run.party.some(m => m.hp != null);
@@ -448,7 +450,11 @@ export class NodeScreens {
             on('[data-rest]', () => this._act(run.train(), 'rest'));
             // Opening an offer changes the run (it's fixed from now on), so it's saved like any action.
             on('[data-offer]', (el) => this._act(!!run.transmuteOffer(this._restChoices[+el.dataset.offer])));
-            on('[data-transmute]', (el) => this._act(run.transmute(offer.choices[+el.dataset.transmute]), 'enchant'));
+            on('[data-transmute]', (el) => {
+                const ok = run.transmute(offer.choices[+el.dataset.transmute]);
+                if (ok && p.itemGained) this._gained(p, p.itemGained);
+                this._act(ok, 'enchant');
+            });
         });
     }
 

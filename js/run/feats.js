@@ -12,6 +12,7 @@ import { SCORE_TIP } from './score.js';
 import { canSubmit, submitRun, fetchLeaderboard, savedName, runResult } from './leaderboard.js';
 import { NAME_MAX, nameProblem } from './leaderboard-rules.js';
 import { dailyLabel } from './daily.js';
+import { barHtml } from '../ui/bar-fx.js';
 import {
     Modal, Toast, FONT, RARITY_COLOR, RARITY_STYLE, esc, jobLabel, itemLabel, itemSummary, itemIconHtml, portraitHtml, drawSprites, wireTips,
 } from './ui-kit.js';
@@ -100,8 +101,7 @@ export function showFeats(skinManager = globalThis._sharedSkinManager, onClose, 
     let board = null, boardLoading = false;
     const myRunIds = () => new Set(profile.bestRuns.map(w => w.id).filter(Boolean));
 
-    const bar = (have, all, color) => `<div style="height:6px;background:#1a1a2a;border-radius:3px;overflow:hidden;margin:6px 0 2px;">
-        <div style="height:100%;width:${percent(have, all)}%;background:${color};"></div></div>`;
+    const bar = (have, all, color) => barHtml(percent(have, all) / 100, color, 'height:6px;background:#1a1a2a;border-radius:3px;margin:6px 0 2px;');
 
     const itemsHtml = () => {
         const pct = percent(found.size, total);

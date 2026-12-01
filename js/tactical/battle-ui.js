@@ -1,5 +1,6 @@
 import { STATES } from './battle.js';
 import { placeTipAt } from '../ui/tip-place.js';
+import { drainBar } from '../ui/bar-fx.js';
 import { ABILITIES, passivesOf } from './abilities.js';
 import { mountBreakdown, keyMomentsHtml } from './battle-breakdown.js';
 import { statusBadges, wardColors, HP_BAR_COLORS } from './fx-presets.js';
@@ -360,7 +361,7 @@ export class BattleUI {
 
         const insertBefore = (el) => detailPanel ? sb.insertBefore(el, detailPanel) : sb.appendChild(el);
 
-        const BAR = 'background:#1a1a2a;border-radius:2px;position:relative;overflow:hidden;';
+        const BAR = 'background:#1a1a2a;border-radius:2px;';
         for (const unit of party) {
             const row = document.createElement('div');
             row.className = 'tac-roster-row';
@@ -374,9 +375,9 @@ export class BattleUI {
                             <span class="tac-name" style="color:#7bf;font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(unit.name)}</span>
                             <span class="tac-turn" style="font-size:9px;color:#888;white-space:nowrap;"></span>
                         </div>
-                        <div class="tac-hp-track" style="${BAR}height:8px;margin-top:3px;">
-                            <div class="tac-hp-ghost" style="position:absolute;top:0;left:0;height:100%;width:0%;background:#f44;"></div>
-                            <div class="tac-hp-bar" style="position:relative;height:100%;width:0%;transition:width 0.25s ease-out,background-color 0.25s;"></div>
+                        <div class="tac-hp-track bar-fx-track" style="${BAR}height:8px;margin-top:3px;">
+                            <div class="tac-hp-ghost bar-fx-ghost"></div>
+                            <div class="tac-hp-bar bar-fx" style="width:0%;"></div>
                         </div>
                         <div style="display:flex;justify-content:space-between;font-size:9px;margin-top:1px;line-height:11px;">
                             <span class="tac-hp" style="font-weight:bold;"></span>
@@ -384,15 +385,16 @@ export class BattleUI {
                         </div>
                     </div>
                 </div>
-                <div class="tac-mp-track" style="${BAR}height:3px;margin-top:2px;">
-                    <div class="tac-mp-bar" style="background:#36f;height:100%;width:0%;transition:width 0.25s ease-out;"></div>
+                <div class="tac-mp-track bar-fx-track" style="${BAR}height:3px;margin-top:2px;">
+                    <div class="tac-mp-ghost bar-fx-ghost"></div>
+                    <div class="tac-mp-bar bar-fx" style="background:#36f;width:0%;"></div>
                 </div>
-                <div style="${BAR}height:3px;margin-top:2px;">
-                    <div class="tac-ct-ghost" style="position:absolute;top:0;left:0;height:100%;width:0%;background:#fff;"></div>
-                    <div class="tac-ct-bar" style="position:relative;height:100%;width:0%;transition:width 0.12s linear;"></div>
+                <div class="bar-fx-track" style="${BAR}height:3px;margin-top:2px;">
+                    <div class="tac-ct-ghost bar-fx-ghost"></div>
+                    <div class="tac-ct-bar bar-fx" style="width:0%;"></div>
                 </div>
-                <div class="tac-charge-wrap" style="display:none;${BAR}height:3px;margin-top:2px;">
-                    <div class="tac-charge-bar" style="background:#ffcc44;height:100%;width:0%;transition:width 0.12s linear;"></div>
+                <div class="tac-charge-wrap bar-fx-track" style="display:none;${BAR}height:3px;margin-top:2px;">
+                    <div class="tac-charge-bar bar-fx" style="background:#ffcc44;width:0%;"></div>
                 </div>
                 <div class="tac-status" style="font-size:9px;line-height:13px;"></div>`;
             insertBefore(row);
@@ -470,7 +472,7 @@ export class BattleUI {
             if (hpEl) { hpEl.textContent = `HP ${unit.hp}/${unit.maxHp}`; hpEl.style.color = hpC; }
             const hpTrack = row.querySelector('.tac-hp-track');
             if (hpTrack) hpTrack.style.boxShadow = wardRing(unit).replace(/^box-shadow:|;$/g, '');
-            this._drainBar(row.querySelector('.tac-hp-bar'), row.querySelector('.tac-hp-ghost'), hpPct, hpC);
+            drainBar(row.querySelector('.tac-hp-bar'), row.querySelector('.tac-hp-ghost'), hpPct, hpC);
 
             const mpEl    = row.querySelector('.tac-mp');
             const mpTrack = row.querySelector('.tac-mp-track');
@@ -478,10 +480,10 @@ export class BattleUI {
             if (mpEl) mpEl.textContent = hasMp ? `MP ${unit.mp}/${unit.maxMp}` : '';
             if (mpTrack) {
                 mpTrack.style.display = hasMp ? 'block' : 'none';
-                if (hasMp) mpTrack.firstElementChild.style.width = Math.round(unit.mp / unit.maxMp * 100) + '%';
+                if (hasMp) drainBar(row.querySelector('.tac-mp-bar'), row.querySelector('.tac-mp-ghost'), Math.round(unit.mp / unit.maxMp * 100));
             }
 
-            this._drainBar(row.querySelector('.tac-ct-bar'), row.querySelector('.tac-ct-ghost'), ctPct,
+            drainBar(row.querySelector('.tac-ct-bar'), row.querySelector('.tac-ct-ghost'), ctPct,
                 isActive ? '#44ff88' : '#4af');
 
             const chargeWrap = row.querySelector('.tac-charge-wrap');
@@ -490,7 +492,7 @@ export class BattleUI {
                 const ch = unit._charging;
                 if (ch) {
                     chargeWrap.style.display = 'block';
-                    chargeBar.style.width = Math.min(100, (ch.ct / ch.needed) * 100) + '%';
+                    drainBar(chargeBar, null, (ch.ct / ch.needed) * 100);
                 } else {
                     chargeWrap.style.display = 'none';
                 }
@@ -503,29 +505,6 @@ export class BattleUI {
                 if (statusEl._html !== html) { statusEl._html = html; statusEl.innerHTML = html; }
             }
         });
-    }
-
-    // Sets a bar's fill; when it drops, a ghost bar behind it snaps to the old value and drains,
-    // so the size of a hit (or a spent CT gauge) stays readable for a moment.
-    _drainBar(bar, ghost, pct, color) {
-        if (!bar) return;
-        const prev = parseFloat(bar.dataset.pct ?? pct);
-        if (ghost) {
-            if (pct < prev) {
-                ghost.style.transition = 'none';
-                ghost.style.width = prev + '%';
-                // Force reflow so the snap is applied before we re-enable transition.
-                void ghost.offsetWidth;
-                ghost.style.transition = 'width 0.6s ease-out 0.15s';
-                ghost.style.width = pct + '%';
-            } else if (pct > prev) {
-                ghost.style.transition = 'none';
-                ghost.style.width = pct + '%';
-            }
-        }
-        bar.dataset.pct = pct;
-        bar.style.width = pct + '%';
-        bar.style.background = color;
     }
 
     _patchSidebarDetails(sb, u, battle) {
@@ -542,11 +521,11 @@ export class BattleUI {
                 <div style="font-size:10px;color:#888;text-transform:uppercase;">${u.job}</div>
                 <div style="margin-top:5px;">
                     <div style="display:flex;justify-content:space-between;font-size:10px;"><span style="color:#888;">HP</span><span>${u.hp}/${u.maxHp}</span></div>
-                    <div style="background:#111;height:5px;border-radius:2px;margin:2px 0 4px;${wardRing(u)}"><div style="background:${HP_BAR_COLORS[u.team] ?? HP_BAR_COLORS.player};width:${hpP}%;height:100%;border-radius:2px;"></div></div>
+                    <div style="background:#111;height:5px;border-radius:2px;margin:2px 0 4px;${wardRing(u)}"><div class="bar-fx" style="background:${HP_BAR_COLORS[u.team] ?? HP_BAR_COLORS.player};width:${hpP}%;height:100%;border-radius:2px;"></div></div>
                 </div>
                 ${u.maxMp > 0 ? `<div>
                     <div style="display:flex;justify-content:space-between;font-size:10px;"><span style="color:#888;">MP</span><span>${u.mp}/${u.maxMp}</span></div>
-                    <div style="background:#111;height:4px;border-radius:2px;margin:2px 0 4px;"><div style="background:#36f;width:${mpP}%;height:100%;border-radius:2px;"></div></div>
+                    <div style="background:#111;height:4px;border-radius:2px;margin:2px 0 4px;"><div class="bar-fx" style="background:#36f;width:${mpP}%;height:100%;border-radius:2px;"></div></div>
                 </div>` : ''}
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px 6px;font-size:10px;margin-top:4px;">
                     <span data-tip="${STAT_TIPS.atk}" style="color:#888;cursor:help;">ATK</span><span>${u.atk}</span>
@@ -579,11 +558,11 @@ export class BattleUI {
                 <div style="font-size:10px;color:#888;text-transform:uppercase;margin-bottom:5px;">${insp.job}${insp.team === 'enemy' ? ' <span style="color:#f76;">(enemy)</span>' : ''}</div>
                 <div>
                     <div style="display:flex;justify-content:space-between;font-size:10px;"><span style="color:#888;">HP</span><span style="color:${hpC};">${insp.hp}/${insp.maxHp}</span></div>
-                    <div style="background:#111;height:5px;border-radius:2px;margin:2px 0 4px;${wardRing(insp)}"><div style="background:${HP_BAR_COLORS[insp.team] ?? hpC};width:${hpP}%;height:100%;border-radius:2px;"></div></div>
+                    <div style="background:#111;height:5px;border-radius:2px;margin:2px 0 4px;${wardRing(insp)}"><div class="bar-fx" style="background:${HP_BAR_COLORS[insp.team] ?? hpC};width:${hpP}%;height:100%;border-radius:2px;"></div></div>
                 </div>
                 ${insp.maxMp > 0 ? `<div>
                     <div style="display:flex;justify-content:space-between;font-size:10px;"><span style="color:#888;">MP</span><span>${insp.mp}/${insp.maxMp}</span></div>
-                    <div style="background:#111;height:4px;border-radius:2px;margin:2px 0 4px;"><div style="background:#36f;width:${mpP}%;height:100%;border-radius:2px;"></div></div>
+                    <div style="background:#111;height:4px;border-radius:2px;margin:2px 0 4px;"><div class="bar-fx" style="background:#36f;width:${mpP}%;height:100%;border-radius:2px;"></div></div>
                 </div>` : ''}
                 <div style="display:grid;grid-template-columns:1fr 1fr;gap:1px 6px;font-size:10px;margin-top:3px;">
                     <span data-tip="${STAT_TIPS.atk}" style="color:#888;cursor:help;">ATK</span><span>${insp.atk}</span>

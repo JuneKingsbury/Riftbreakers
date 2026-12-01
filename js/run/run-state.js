@@ -862,7 +862,8 @@ export class RunState {
     }
 
     // Transmute, step two: the item becomes `choice` (one of the offer's). Uses up the rest.
-    // With Master Trainer, the party also gains XP.
+    // With Master Trainer, the party also gains XP. An item from the bag goes back to the bag,
+    // and is kept as pending.itemGained so the rest screen can offer to equip it.
     transmute(choice) {
         const p = this.pending, t = p?.transmute;
         if (p?.kind !== 'rest' || p.used || !t?.choices.includes(choice)) return false;
@@ -876,6 +877,7 @@ export class RunState {
         } else {
             if (!this.removeItem(t.from)) return false;
             this.addItem(choice);
+            p.itemGained = choice;
         }
         // Runs saved before this have the Master Trainer bonus as trainXp instead.
         const xp = this.options.enchantXp ?? (this.options.trainXp ? 25 : 0);
