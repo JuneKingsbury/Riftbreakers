@@ -6,7 +6,7 @@ export const key = 'paladin';
 
 export const job = {
     maxHp: 58, maxMp: 28,
-    spd: 7, atk: 13, def: 12, mat: 10, mdf: 12,
+    spd: 7, atk: 13, def: 10, mat: 10, mdf: 10,
     move: 3, eva: 12,
     skillsetName: 'Holy Arts',
     tier: 2,

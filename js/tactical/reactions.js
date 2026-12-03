@@ -313,6 +313,10 @@ export function tryChargeReactions(battle, charger) {
             // The charge has only just begun, so lengthen it rather than set its progress back.
             charger._charging.needed += rx.delayCharge ?? 30;
             battle._spawnFloat(charger, 'Disrupted!', '#cc88cc');
+            // ...and may leave the caster rattled (Read the Battle slows it).
+            if (rx.attackerStatus && inflictStatus(charger, rx.attackerStatus.status, rx.attackerStatus.duration, reactor)) {
+                battle.logMsg(`${charger.name} is afflicted with ${rx.attackerStatus.status}!`);
+            }
             return;
         }
     }

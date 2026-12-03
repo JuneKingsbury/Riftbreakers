@@ -47,7 +47,7 @@ export const abilities = {
 
     challenge: {
         name: 'Challenge', type: 'physical', range: 2, aoe: 0, mpCost: 8, actionCost: 45,
-        targetType: 'enemy', basePower: 0.8, element: 'command', animType: 'slash',
+        targetType: 'enemy', basePower: 1.1, element: 'command', animType: 'slash',
         projectileColor: '#ff6644', chargeTime: 0, noEvade: true, applyStatus: 'taunted', statusDuration: 3,
         buffs: [{ stat: 'def', value: -4, duration: 3 }],
         desc: 'A shield-first charge that calls one enemy out. It deals damage, they have to attack you for {turns}, and their DEF falls by {buff:def} for 3 turns.',

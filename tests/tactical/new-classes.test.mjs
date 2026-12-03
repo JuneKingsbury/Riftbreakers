@@ -233,16 +233,23 @@ test('a saved script naming a merged status or the retired "turn to face" action
 
 // ---- Orders -----------------------------------------------------------------------------
 
-test('Rally speeds an ally\'s gauge, Delay sets an enemy\'s back, and Reposition swaps places', () => {
+test('Rally speeds an ally\'s gauge, Pinning Strike hurts, slows and sets an enemy\'s back, and Reposition swaps places', () => {
     const lord = mk('Lord', 'warlord', 'player', 1, 3, { abilities: ['rally', 'reposition'] });
     const tac = mk('Tac', 'tactician', 'player', 2, 1, { abilities: ['delay'] });
     const ally = mk('Ally', 'novice', 'player', 3, 3, { ct: 10 });
-    const foe = mk('Foe', 'goblin', 'enemy', 6, 3, { ct: 50 });
+    const foe = mk('Foe', 'goblin', 'enemy', 6, 3, { ct: 30, eva: 0, hp: 500, maxHp: 500 });
     const battle = new TacticalBattle(map, [lord, tac, ally, foe]);
     battle.applyEnemyAbility(lord, 'rally', 3, 3);
     assert.equal(ally.ct, 55);
-    battle.applyEnemyAbility(tac, 'delay', 6, 3);
+    withRandom(0.5, () => battle.applyEnemyAbility(tac, 'delay', 6, 3));
+    assert.ok(foe.hp < 500, 'Pinning Strike deals damage');
+    assert.ok(foe.status.includes('slow'), 'and slows');
     assert.equal(foe.ct, 0, 'a gauge never goes below empty');
+    // A miss moves no gauge.
+    const dodger = mk('Dodger', 'goblin', 'enemy', 6, 5, { ct: 80, eva: 100, hp: 500, maxHp: 500 });
+    battle.units.push(dodger);
+    withRandom(0.5, () => battle.applyEnemyAbility(tac, 'delay', 6, 5));
+    if (dodger.hp === 500) assert.equal(dodger.ct, 80, 'missed: its turn comes when it would have');
     battle.applyEnemyAbility(lord, 'reposition', 3, 3);
     assert.deepEqual([lord.x, ally.x], [3, 1]);
 });
@@ -562,4 +569,42 @@ test('corpse raises are capped too: one Raise Dead skeleton, and Mass Raise rais
     // THEN: only one rises, and the other body is left for later
     assert.equal(raisedBy('mass_raise').length, 2);
     assert.equal(lying(), 1);
+});
+
+
+// ---- The Tactician's rework: pin the enemy down, then punish it ----
+
+test('the Tactician strikes from its first turn: Exploit Opening is known from the start, in both builds', () => {
+    assert.equal(Object.keys(JOB_DATA.tactician.learnable)[0], 'exploit_opening');
+    for (const b of JOB_DATA.tactician.builds) assert.ok(b.steps.some(s => s.startsWith('exploit_opening')), b.key);
+});
+
+test('Exploit Opening hits a slowed enemy 50% harder', () => {
+    const tac = mk('Tac', 'tactician', 'player', 2, 3, { abilities: ['exploit_opening'] });
+    const hit = (slowed) => {
+        const foe = mk('Foe', 'goblin', 'enemy', 3, 3, { eva: 0, hp: 999, maxHp: 999 });
+        if (slowed) foe.status.push('slow');
+        return withRandom(0.5, () => resolveAbility(tac, foe, 'exploit_opening', map)).damage;
+    };
+    assert.ok(Math.abs(hit(true) / hit(false) - 1.5) < 0.05, `${hit(true)} vs ${hit(false)}`);
+});
+
+test('Seize the Moment speeds the ally and everyone next to them, and costs only an order\'s gauge', () => {
+    const tac = mk('Tac', 'tactician', 'player', 1, 3, { abilities: ['seize_the_moment'], mp: 99, maxMp: 99 });
+    const a = mk('A', 'novice', 'player', 3, 3, { ct: 0 });
+    const b = mk('B', 'novice', 'player', 3, 4, { ct: 0 });
+    const far = mk('Far', 'novice', 'player', 6, 1, { ct: 0 });
+    const battle = new TacticalBattle(map, [tac, a, b, far, mk('Foe', 'goblin', 'enemy', 10, 3)]);
+    battle.applyEnemyAbility(tac, 'seize_the_moment', 3, 3);
+    assert.deepEqual([a.ct, b.ct, far.ct], [35, 35, 0]);
+    assert.equal(intentCost(tac, { act: { kind: 'ability', ability: 'seize_the_moment' } }), 40);
+});
+
+test('Read the Battle sets back a spell being charged nearby and slows the caster', () => {
+    const tac = mk('Tac', 'tactician', 'player', 2, 3, { reaction: 'read_the_battle' });
+    const mage = mk('Mage', 'shadow_mage', 'enemy', 6, 3, { mp: 99, maxMp: 99 });
+    const battle = new TacticalBattle(map, [tac, mage]);
+    withRandom(0.1, () => battle.applyEnemyAbility(mage, 'shadow_bolt', 2, 3));
+    assert.ok(mage._charging.needed > ABILITIES.shadow_bolt.chargeTime, 'the charge is set back');
+    assert.ok(mage.status.includes('slow'), 'and the caster is slowed');
 });

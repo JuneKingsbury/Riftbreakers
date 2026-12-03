@@ -7,14 +7,14 @@ export const key = 'worldsinger';
 export const job = {
     equipmentExpansions: { weapon: ['magic'] },
     maxHp: 48, maxMp: 46,
-    spd: 8, atk: 6, def: 8, mat: 13, mdf: 10,
+    spd: 8, atk: 9, def: 8, mat: 13, mdf: 10,
     move: 4, eva: 14,
     skillsetName: 'Worldsong',
     tier: 2,
     learnable: {
         verdant_lash: { sp: 1 },
         toxic_spores: { sp: 1, requires: 'verdant_lash' },
-        call_thorn_beast: { sp: 2, requires: 'toxic_spores' },
+        call_thorn_beast: { sp: 1, requires: 'verdant_lash' },
         thorn_hide: { sp: 1, requires: 'verdant_lash' },
         regen_aura: { sp: 2, requires: 'verdant_lash' },
     },

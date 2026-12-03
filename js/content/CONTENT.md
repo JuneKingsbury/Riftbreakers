@@ -28,7 +28,7 @@ Any of these can be inflicted (`applyStatus`, `attackProc`, `attackerStatus`, `o
 | Key | Name | Kind | Effect | Inflicted by |
 |---|---|---|---|---|
 | `poison` | Poison | harmful | Loses about 6% of max HP at the start of each turn. | Toxic Spores, Plague Flask, Miasma, Venom Strike, Rending Maul, Cutthroat Stab |
-| `slow` | Slow | harmful | The turn gauge fills at half speed. | Ice, Hex, Pinning Shot, Time Lapse, Grave Chill, Arcane Strike, Gravity Well, Tremor, Spirit Lash, Verdant Lash, Doom Hex, Wild Surge, Grasping Stone, Bite, Thorn Volley, Spore Burst, Venom Bite, Soul Drain, Bramble Lash, Crystal Slam, Spore Cloud, Sinkhole |
+| `slow` | Slow | harmful | The turn gauge fills at half speed. | Ice, Hex, Pinning Shot, Time Lapse, Grave Chill, Arcane Strike, Gravity Well, Tremor, Spirit Lash, Verdant Lash, Doom Hex, Wild Surge, Grasping Stone, Pinning Strike, Bite, Thorn Volley, Spore Burst, Venom Bite, Soul Drain, Bramble Lash, Crystal Slam, Spore Cloud, Sinkhole |
 | `silence` | Silence | harmful | Cannot use magic skills or magic reactions. | Mute, Spellbreaker |
 | `sleep` | Sleep | harmful | Skips turns and cannot react. Any damage wakes the unit. | Dream Veil, Mass Sleep |
 | `stun` | Stun | harmful | Loses its next turn and cannot react. | Calcify, Force Pulse, Holy Bind, Holy Chains, Haunting, Fate Seal, Savage Howl, Bulwark Bash, Shield Bash, Charge |
@@ -154,7 +154,6 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `cure` | Cure | action | classes/warden.js |  |
 | `cutthroat_stab` | Cutthroat Stab | action | enemies/realm.js |  |
 | `death_sentence` | Death Sentence | action | classes/fatebinder.js |  |
-| `delay` | Delay | action | classes/tactician.js |  |
 | `doom_hex` | Doom Hex | action | classes/fatebinder.js |  |
 | `draining_edge` | Draining Edge | action | items/abilities.js | Void Dagger |
 | `dream_veil` | Dream Veil | action | classes/seer.js |  |
@@ -203,6 +202,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `phantasm` | Phantasm | action | classes/illusionist.js |  |
 | `piercing_shot` | Piercing Shot | action | classes/skyhunter.js |  |
 | `pinning_shot` | Pinning Shot | action | classes/runebow.js |  |
+| `delay` | Pinning Strike | action | classes/tactician.js |  |
 | `plague_flask` | Plague Flask | action | classes/plaguewright.js |  |
 | `pounce` | Pounce | action | enemies/beasts.js |  |
 | `purify` | Purify | action | items/abilities.js | Staff of Regrowth, Warden's Censer |

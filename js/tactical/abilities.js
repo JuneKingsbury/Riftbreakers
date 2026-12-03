@@ -569,6 +569,8 @@ function resolveAbilityCore(source, target, ability, map) {
         statusApplied = proc.status;
     }
     if (ab.buffs && standing) applyBuffs(target, ab, ability);
+    // A damaging hit that also moves the gauge (Pinning Strike): only when it lands.
+    if (ab.ctGain && damage > 0 && standing) target.ct = Math.max(0, Math.min(CT_GAIN_CAP, (target.ct ?? 0) + ab.ctGain));
 
     let drained = 0;
     // Lifesteal (a Vampiric leader): every damaging hit drains, on top of the ability's own drainFrac.

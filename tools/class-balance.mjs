@@ -14,7 +14,8 @@
 //
 // Each battle is the game's own: a party built like a run's (createMember at the scenario's
 // level, the class's suggested builds spending its points, promotion at level 5), a fight
-// from the act's realms scaled for the act (buildEncounter), a map of its realm, and the
+// from the act's realms scaled for the act (simEncounter: buildEncounter, with elite affixes
+// rolled as a run rolls them), a map of its realm, and the
 // real-time battle loop every automatic fight uses. The party is the size a run's is by
 // then (three, plus a recruit each act), and wears what it would have found: every earlier
 // fight's reward is rolled from the run's own tables, the best pick for the party is taken,
@@ -37,6 +38,7 @@ import { promote, PROMOTION_LEVEL } from '../js/tactical/loadout.js';
 import { buildsFor, focusAllocate } from '../js/run/builds.js';
 import { JOB_DATA } from '../js/content/jobs.js';
 import { RunState, ITEM_RARITY, START_BONUS_SP } from '../js/run/run-state.js';
+import { rollAffixes } from '../js/run/data/affixes.js';
 import { autoEquip, strictUpgradeFor, equipOptions } from '../js/run/equip-options.js';
 
 // Fights at about the level a party reaches them in a run (Act 1's boss at 5, then roughly
@@ -48,6 +50,10 @@ export const SCENARIOS = {
     a2elite: { act: 2, kind: 'elite', level: 7,  tier: 2, size: 4 },
     a2boss:  { act: 2, kind: 'boss',  level: 9,  tier: 2, size: 4 },
     a3boss:  { act: 3, kind: 'boss',  level: 13, tier: 2, size: 5 },
+    // Act 4: the full party of six (three recruits), at the level its battles' XP brings it to
+    // (battleRewards: about 1785 XP before the elite, 2045 before the boss).
+    a4elite: { act: 4, kind: 'elite', level: 18, tier: 2, size: 6 },
+    a4boss:  { act: 4, kind: 'boss',  level: 21, tier: 2, size: 6 },
 };
 
 // The rewards a run has collected before a scenario's fight: [act, kind] per won fight.
@@ -81,6 +87,18 @@ export function gearUp(party, sc, seed) {
         run.inventory[pick] = (run.inventory[pick] ?? 0) + 1;
         autoEquip(run, pick);
     }
+}
+
+/**
+ * Battle `i`'s fight: the realm fight `f` built for the scenario, and, for an elite, its
+ * leader's affixes as a run rolls them (one in Acts 1-2, two from Act 3; no Rift Pressure).
+ * The affixes depend only on `seed` and `i`, so every class meets the same leaders.
+ */
+export function simEncounter(f, sc, partySize, seed, i) {
+    const encounter = buildEncounter(f.def, sc.kind, sc.act, partySize, false, f.realm, f.zone);
+    const affixes = rollAffixes((seed * 7919 + 0xAF) >>> 0, i, sc.kind, sc.act);
+    if (affixes.length && encounter.roster[0]) encounter.roster[0].affixes = affixes;
+    return encounter;
 }
 
 export const TIER1 = Object.keys(JOB_DATA).filter(j => JOB_DATA[j].promotions?.length);
@@ -144,9 +162,9 @@ export function simClass(job, sc, { battles = 60, mode = 'mixed', seed = 1, buil
             jobs.forEach((j, k) => party.push(makeMember(rng, j, sc.level, k === 0 && build != null ? build : (i + k) % 2, party.map(m => m.name))));
             gearUp(party, sc, seed * 977 + i);
             if (stance) party[0].stance = stance;
-            const { def, zone, realm } = fights[i % fights.length];
-            const encounter = buildEncounter(def, sc.kind, sc.act, party.length, false, realm, zone);
-            const map = loadMapData(pickRealmMap(zone, Math.random));
+            const fight = fights[i % fights.length];
+            const encounter = simEncounter(fight, sc, party.length, seed, i);
+            const map = loadMapData(pickRealmMap(fight.zone, Math.random));
             const units = buildUnits({ party, encounter, relics }, map.playerSpawns, map.enemySpawns);
             const battle = new TacticalBattle(map, units);
             runRealtimeBattle(battle, {});
