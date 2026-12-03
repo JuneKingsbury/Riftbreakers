@@ -13,7 +13,7 @@ import { isConscious, isDead, faceToward } from '../units.js';
 import { estimateAbilityEffect } from './estimate.js';
 import { NEGATIVE_STATUSES, isHelpful } from '../abilities.js';
 import * as Q from './queries.js';
-import { predictShove, edgeRisk, nearEdge } from '../forced-move.js';
+import { predictShove, edgeRisk, nearEdge, hitShove } from '../forced-move.js';
 import { evalCond, describeCond, ACTION_KINDS, MOVE_MODES } from './blocks.js';
 import { RANGED_ROLES } from './default-scripts.js';
 import { JOB_DATA } from '../../content/jobs.js';
@@ -300,10 +300,11 @@ function scoreAbility(key, choice, target, ctx) {
     if (choice === 'best_damage' && ab.applyStatus === 'poison' && !Q.hasStatus(target, 'poison')) {
         score += hits * Math.round(target.maxHp * POISON_TICK) * (ab.statusDuration ?? 3);
     }
-    // A shove into a pit ends the target as surely as a kill.
-    const fell = choice === 'best_damage' && ab.shove
-        && predictShove(ctx.map, ctx.units, target, ab.shove, ab.shoveFrom === 'center' ? target : ctx.self).fell;
-    if (choice === 'best_damage' && (damage >= target.hp || fell)) score += KILL_BONUS;
+    // A shove into a pit ends the target as surely as a kill (gear's shove: as often as it fires).
+    const push = choice === 'best_damage' ? hitShove(ctx.self, ab) : null;
+    const fell = push && predictShove(ctx.map, ctx.units, target, push.dist, ab.shoveFrom === 'center' ? target : ctx.self).fell;
+    if (choice === 'best_damage' && damage >= target.hp) score += KILL_BONUS;
+    else if (fell) score += KILL_BONUS * push.chance;
     else if (choice === 'best_damage' && ab.buffs?.some(b => b.value < 0) && !Q.hasBuff(target, key)) score *= DEBUFF_BONUS;
     if (ab.chargeTime > 0) score *= CHARGE_PENALTY;
     return score;

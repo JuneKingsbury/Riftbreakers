@@ -1,4 +1,4 @@
-// Forced movement: shoves and pulls (an ability's `shove`, Ram's Horn's attackShove). The
+// Forced movement: shoves and pulls (an ability's `shove`, or gear's attackShove). The
 // target slides one tile at a time along the main axis away from (or toward) the origin:
 //
 //   open ground, level or lower   it moves. Dropping 2+ levels hurts (FALL_FRAC of max HP per
@@ -11,7 +11,7 @@
 //   water or a bog (splash)       it stays at the edge and loses SPLASH_CT of its gauge.
 //
 // shoveImmune units (Ironshod Boots, some affixes) are never moved.
-import { columnCells, getMaterial, blockAt, HEADROOM } from './battle-map.js';
+import { columnCells, getMaterial, blockAt, standZ, HEADROOM } from './battle-map.js';
 import { supportOf, ABILITIES } from './abilities.js';
 import { isDead } from './units.js';
 import { moveEntity } from '../systems/movement-lerp.js';
@@ -144,6 +144,38 @@ export function shove(battle, source, target, dist, origin = source, hitDamage =
         battle.onForcedMove?.(target, out.moved * SHOVE_MS);
     }
     return out;
+}
+
+/**
+ * The shove or pull a hit with ability `ab` by `unit` carries: { dist, chance }, or null.
+ * The ability's own `shove` always goes off. Otherwise gear's attackShove may, with
+ * attackShoveChance, on a single-target physical hit: melee only, unless attackShoveRanged.
+ */
+export function hitShove(unit, ab) {
+    if (!ab) return null;
+    if (ab.shove) return { dist: ab.shove, chance: 1 };
+    const sup = supportOf(unit);
+    if (!sup?.attackShove || ab.type !== 'physical' || ab.aoe > 0 || ab.aoePattern) return null;
+    if ((ab.range ?? 1) > 1 && !sup.attackShoveRanged) return null;
+    return { dist: sup.attackShove, chance: sup.attackShoveChance ?? 1 };
+}
+
+/**
+ * Puts `unit` back on solid footing after the ground under it changed (terrain sinking or
+ * crumbling): it drops to the nearest surface below and takes the usual fall damage for a
+ * long drop. Does nothing if it's still standing on something.
+ */
+export function settleUnit(battle, source, unit, key = null) {
+    if (isDead(unit)) return;
+    const cells = columnCells(battle.map, unit.x, unit.y);
+    if (cells.some(c => c.z === unit.z && c.passable)) return;
+    const below = cells.filter(c => c.passable && c.z <= unit.z);
+    const z = below.length ? below[below.length - 1].z : standZ(battle.map, unit.x, unit.y, unit.z);
+    const drop = unit.z - z;
+    moveEntity(unit, unit.x, unit.y, SHOVE_MS, z);
+    if (drop >= 2 && !supportOf(unit)?.noFallDamage) {
+        hurt(battle, unit, source, unit.maxHp * FALL_FRAC * (drop - 1), key, 'Fall!');
+    }
 }
 
 // ---- For the AI ----

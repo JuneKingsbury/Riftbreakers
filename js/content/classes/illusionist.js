@@ -53,7 +53,7 @@ export const abilities = {
 
     mirror_image: {
         extends: 'call_wisp', name: 'Mirror Image', range: 3, mpCost: 12, actionCost: 32,
-        summonJob: 'decoy', summonName: 'Mirror Image', element: 'illusion', projectileColor: '#e0c0ff',
+        summonJob: 'decoy', summonName: 'Mirror Image', summonLimit: 1, element: 'illusion', projectileColor: '#e0c0ff',
         desc: 'Conjures a copy of yourself up to 3 tiles away. Enemies would rather strike the copy, which breaks after a few hits.',
     },
 

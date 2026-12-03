@@ -17,6 +17,9 @@ export const BTN = `
     cursor:pointer; text-align:left; border-radius:3px;
 `;
 export const BTN_DISABLED = 'opacity:0.4;cursor:not-allowed;';
+// A small inline button (steppers, Use code), on the same base colors as BTN.
+export const BTN_SM = `padding:3px 8px;font-size:11px;width:auto;border-radius:4px;cursor:pointer;font-family:${FONT};
+    background:#151528;border:1px solid #447;color:#ccc;`;
 export const BTN_GOOD = 'color:#afa;border-color:#4a8;background:#122012;';
 export const BTN_GOLD = 'color:#fc8;border-color:#664;';
 export const BTN_DANGER = 'color:#f99;border-color:#744;';

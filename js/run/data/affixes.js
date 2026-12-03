@@ -6,12 +6,12 @@ import { Rng } from '../rng.js';
 export { AFFIXES };
 
 /**
- * How many affixes a fight's leader gets: elites 1 in Acts 1 and 2, 2 in Acts 3 and 4, and
- * one more at Rift Tier VI.
+ * How many affixes a fight's leader gets: elites 1 in Acts 1 and 2, 2 in Acts 3 and 4, plus
+ * `extra` (Elite Strength III, pressure.js extraAffixes).
  */
-export function affixCount(kind, act, tier = 0) {
+export function affixCount(kind, act, extra = 0) {
     if (kind !== 'elite') return 0;
-    return (act >= 3 ? 2 : 1) + (tier >= 6 ? 1 : 0);
+    return (act >= 3 ? 2 : 1) + Math.max(0, extra);
 }
 
 /**
@@ -19,8 +19,8 @@ export function affixCount(kind, act, tier = 0) {
  * fights apart), so rolling them never shifts the run's other rolls. Distinct, in roll order.
  * @returns {string[]} Affix keys; empty for normal and boss fights.
  */
-export function rollAffixes(seed, index, kind, act, tier = 0) {
-    const count = affixCount(kind, act, tier);
+export function rollAffixes(seed, index, kind, act, extra = 0) {
+    const count = affixCount(kind, act, extra);
     if (count === 0) return [];
     const rng = new Rng(((seed ^ 0xAF1C5) + Math.imul(index + 1, 0x9E3779B1)) >>> 0);
     const pool = Object.keys(AFFIXES).filter(k => !AFFIXES[k].acts || AFFIXES[k].acts.includes(act));

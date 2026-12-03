@@ -62,4 +62,10 @@ export const items = {
     apprentice_rod:       { name: "Apprentice's Rod",      slot: 'weapon', type: 'magic',        mat:  4, mdf:  1, maxMp: 4 },
     starfire_wand:        { name: 'Starfire Wand',         slot: 'weapon', type: 'magic',        mat: 15, maxMp: 12, crit: 6, rarity: 'rare' },
     verdant_scepter:      { name: 'Verdant Scepter',       slot: 'weapon', type: 'magic',        mat: 13, mdf:  6, maxMp: 14, mpRegen: 2, rarity: 'rare' },
+
+    // Knockback weapons: a chance to shove what they hit (bows and crossbows also from range).
+    rams_horn_maul:       { name: "Ram's Horn Maul",       slot: 'weapon', type: 'heavy_weapon', atk: 12, spd: -1, rarity: 'uncommon', grantsPassive: ['rams_horn'] },
+    siege_maul:           { name: 'Siege Maul',            slot: 'weapon', type: 'heavy_weapon', atk: 17, spd: -2, def: -1, rarity: 'rare', grantsPassive: ['siege_force'] },
+    thunder_crossbow:     { name: 'Thunder Crossbow',      slot: 'weapon', type: 'crossbow',     atk: 13, rarity: 'rare', grantsPassive: ['thunder_bolts'] },
+    gale_longbow:         { name: 'Gale Longbow',          slot: 'weapon', type: 'bow',          atk:  9, move:  1, rarity: 'uncommon', grantsPassive: ['gale_arrows'] },
 };

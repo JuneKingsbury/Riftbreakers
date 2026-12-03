@@ -47,8 +47,8 @@ export const abilities = {
 
     piercing_shot: {
         extends: 'long_shot', name: 'Piercing Shot', range: 6, basePower: 1.1, mpCost: 6, actionCost: 42,
-        ignoreEvasion: true, projectileColor: '#ffeeaa',
-        desc: 'You loose the arrow where the target is about to be. Long range, solid damage, and it can\'t be dodged.',
+        ignoreEvasion: true, projectileColor: '#ffeeaa', shove: 1,
+        desc: 'You loose the arrow where the target is about to be. Long range, solid damage, it can\'t be dodged, and it knocks the target back a tile: off a ledge, or away from you.',
     },
 
     starfall: {

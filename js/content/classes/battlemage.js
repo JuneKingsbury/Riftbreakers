@@ -64,7 +64,8 @@ export const abilities = {
         chargeTime: 25,
         applyStatus: 'stun',
         statusDuration: 1,
-        desc: 'A concussive burst of raw force. Damages every enemy in the area and stuns them for {turns}.',
+        shove: 1, shoveFrom: 'center',
+        desc: 'A concussive burst of raw force. Damages every enemy in the area, blasts them a tile out from the centre and stuns them for {turns}.',
     },
 
     blade_storm: {

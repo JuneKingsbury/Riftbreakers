@@ -181,7 +181,7 @@ function tryOneReaction(battle, reactor, key, attacker, abKey, result) {
         battle.logMsg(`${reactor.name} phases to (${phaseTo.x}, ${phaseTo.y}).`);
     }
     if (summonAt) {
-        battle._resolveSummon(reactor, { summonJob: rx.summon.job, summonName: rx.summon.name }, summonAt.x, summonAt.y, summonAt.z);
+        battle._resolveSummon(reactor, { summonJob: rx.summon.job, summonName: rx.summon.name }, summonAt.x, summonAt.y, summonAt.z, key);
     }
     battle._checkVictory();
     return true;
@@ -246,8 +246,9 @@ function tryAllyReaction(battle, reactor, key, victim, result, attacker) {
 
 // Reactions to a unit dropping to 0 HP (TacticalBattle._onDown). The fallen unit's own
 // 'onDown' reactions (Lingering Spite bursts at adjacent enemies, Phylactery revives it),
-// then, if it was a copy (an inert summon), its summoner's 'decoyDown' reactions against
-// whoever broke it (Shattered Image).
+// then, if it was a mirror copy (a summon whose job has mirrorCopy: Mirror Image's, not the
+// Stitched Poppet's dummy), its summoner's 'decoyDown' reactions against whoever broke it
+// (Shattered Image).
 export function tryDownReactions(battle, unit, source) {
     // Splitting (an affix) happens on top of any other knockout reaction.
     if (isUnconscious(unit) && !isDead(unit)) {
@@ -283,7 +284,7 @@ export function tryDownReactions(battle, unit, source) {
             break;
         }
     }
-    if (!JOB_STATS[unit.job]?.inert || unit.summonerId == null || !source || !isConscious(source)) return;
+    if (!JOB_STATS[unit.job]?.mirrorCopy || unit.summonerId == null || !source || !isConscious(source)) return;
     const summoner = battle.livingUnits.find(u => u.id === unit.summonerId);
     if (!summoner || !isConscious(summoner)) return;
     for (const key of passivesOf(summoner, 'reaction')) {

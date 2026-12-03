@@ -99,6 +99,7 @@ export const abilities = {
         isSummon: true,
         summonJob: 'summoned_wisp',
         summonName: 'Wisp',
+        summonLimit: 2,
         element: 'spirit',
         animType: 'cast',
         projectileColor: '#8888ff',

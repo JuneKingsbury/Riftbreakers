@@ -14,7 +14,8 @@
 //   rest never follows another of the same type; siblings avoid sharing those types. Every
 //   route crosses each floor once, so it meets exactly one recruit per act that has them
 //   (three per run: the last act has none). An act generated with shops: false has none
-//   (the No Gold challenge).
+//   (the No Gold challenge); with rests: false it has no rest sites, the floor before the boss
+//   becoming one more fight (No Rest); eliteMult weights elites up (the Gauntlet).
 //
 // Output: { act, floors: [[node]], nodes: { id: node }, bossId }
 //   node: { id, floor, lane, type, next: [ids] }
@@ -34,9 +35,11 @@ const nodeId = (floor, lane) => `${floor}-${lane}`;
 /**
  * @param {Rng} rng
  * @param {number} [act=1]
- * @param {{ recruit?: boolean }} [opts]  recruit: false leaves out the recruit floor.
+ * @param {{ recruit?: boolean, shops?: boolean, rests?: boolean, eliteMult?: number }} [opts]
+ *   recruit: false leaves out the recruit floor; shops / rests: false leave those out;
+ *   eliteMult multiplies how often elites come up.
  */
-export function generateActMap(rng, act = 1, { recruit = true, shops = true } = {}) {
+export function generateActMap(rng, act = 1, { recruit = true, shops = true, rests = true, eliteMult = 1 } = {}) {
     // ---- Paths ----
     const edges = new Map();   // nodeId → Set of next lanes
     const used = new Set();
@@ -84,19 +87,21 @@ export function generateActMap(rng, act = 1, { recruit = true, shops = true } = 
 
     // ---- Types ----
     for (const row of floors.slice(0, TOP_FLOOR)) {
-        for (const n of row) n.type = rollType(rng, n, parents[n.id] || [], nodes, recruit, shops);
+        for (const n of row) n.type = rollType(rng, n, parents[n.id] || [], nodes, { recruit, shops, rests, eliteMult });
     }
 
     return { act, floors, nodes, bossId };
 }
 
-function rollType(rng, n, nodeParents, nodes, recruit, shops) {
+function rollType(rng, n, nodeParents, nodes, { recruit, shops, rests, eliteMult }) {
     if (n.floor === 1) return 'combat';
     if (n.floor === RECRUIT_FLOOR && recruit) return 'recruit';
     if (n.floor === TREASURE_FLOOR) return 'treasure';
-    if (n.floor === TOP_FLOOR) return 'rest';
+    if (n.floor === TOP_FLOOR) return rests ? 'rest' : 'combat';
     const weights = { ...BASE_WEIGHTS };
     if (!shops) delete weights.shop;
+    if (!rests) delete weights.rest;
+    if (eliteMult !== 1) weights.elite *= eliteMult;
     if (n.floor < 5) { delete weights.elite; delete weights.rest; }
     if (n.floor === TOP_FLOOR - 1) delete weights.rest;
     for (const p of nodeParents) {

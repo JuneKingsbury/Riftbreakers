@@ -33,9 +33,11 @@ export const abilities = {
         applyStatus: 'slow',
         statusDuration: 2,
         animType: 'shot',
-        desc: 'A thorned vine lashes out from up to 3 tiles away. Deals damage and slows the target for {turns}.',
+        shove: -2,
+        desc: 'A thorned vine lashes out from up to 3 tiles away. Deals damage, drags the target 2 tiles closer and slows it for {turns}.',
     },
-    // The Crystal Warden (Crystal Caves): slams the ground, raising shards around the target.
+    // The Crystal Warden (Crystal Caves): slams the ground, raising shards around the target
+    // that wall it in for a while.
     crystal_slam: {
         extends: 'attack',
         name: 'Crystal Slam',
@@ -44,6 +46,7 @@ export const abilities = {
         basePower: 0.8,
         applyStatus: 'slow',
         statusDuration: 2,
-        desc: 'Shards burst from the ground around the target. Damages it and its neighbours and slows them for {turns}.',
+        terrainEffect: { setType: 'crystal', raise: 2, affectTiles: 'passable', turns: 3 },
+        desc: 'Shards burst from the ground around the target. Damages it and its neighbours, slows them for {turns}, and crystal pillars rise on the empty tiles around it for 3 of its turns.',
     },
 };

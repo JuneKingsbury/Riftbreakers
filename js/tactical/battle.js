@@ -1,14 +1,14 @@
-import { downTimer, activeSupports, computeMoveRange, computeMovePath, computeAttackRange, computeAoeArea, computePatternArea, resolveAbility, ABILITIES, supportOf, passivesOf, inflictStatus, cleanseStatuses, abilityAffects, abilityStrikes, isHelpful, summonCapped } from './abilities.js';
+import { downTimer, activeSupports, computeMoveRange, computeMovePath, computeAttackRange, computeAoeArea, computePatternArea, resolveAbility, ABILITIES, supportOf, passivesOf, inflictStatus, cleanseStatuses, abilityAffects, abilityStrikes, isHelpful, summonCapped, summonGroup, summonRoom } from './abilities.js';
 import { JOB_STATS, baseKey } from './data-registry.js';
 import { viewState } from './view-state.js';
 import { isDead, isAlive, isConscious, isUnconscious, isStunned, faceToward, setFacing, createUnit } from './units.js';
-import { getCell, applyTerrainEffect, settleZ, posKey, parseKey, cellKey, columnCells } from './battle-map.js';
+import { getCell, applyTerrainEffect, revertTerrain, settleZ, posKey, parseKey, cellKey, columnCells } from './battle-map.js';
 import { moveEntity, moveEntityAlongPath } from '../systems/movement-lerp.js';
 import { tryReaction, tryAllyReactions, tryDownReactions, tryChargeReactions } from './reactions.js';
 import { BattleStats } from './battle-stats.js';
 import { ruleLabel } from './ai/script-runtime.js';
 import { onUnitDown, checkHpTriggers } from './triggers.js';
-import { shove } from './forced-move.js';
+import { shove, hitShove, settleUnit } from './forced-move.js';
 
 // A boss whose Doom runs out loses this fraction of its max HP instead of falling.
 export const DOOM_BOSS_FRAC = 0.25;
@@ -257,17 +257,16 @@ export class TacticalBattle {
         this._forcedMove(source, target, abKey, result);
     }
 
-    // Shoves and pulls (forced-move.js): the ability's own `shove`, or Ram's Horn on a melee
-    // attack, once the hit has landed and the target is still up.
+    // Shoves and pulls (forced-move.js): the ability's own `shove`, or gear's attackShove
+    // (which may only have a chance), once the hit has landed and the target is still up.
     _forcedMove(source, target, abKey, result) {
         const ab = ABILITIES[abKey];
         if (!ab || result.missed || !(result.damage > 0) || target.hp <= 0 || !isConscious(target)) return;
         if (target.team === source.team) return;
-        let dist = ab.shove ?? 0;
-        if (!dist && ab.type === 'physical' && (ab.range ?? 1) <= 1 && !(ab.aoe > 0) && supportOf(source)?.attackShove) dist = supportOf(source).attackShove;
-        if (!dist) return;
+        const push = hitShove(source, ab);
+        if (!push || (push.chance < 1 && Math.random() >= push.chance)) return;
         const origin = ab.shoveFrom === 'center' && this._castCenter ? this._castCenter : source;
-        shove(this, source, target, dist, origin, result.damage, abKey);
+        shove(this, source, target, push.dist, origin, result.damage, abKey);
     }
 
     // A unit forced to 0 HP by a slam or a long fall: knocked out as by any blow (Undying holds).
@@ -328,6 +327,7 @@ export class TacticalBattle {
 
     startTurn(unit) {
         this.activeUnit = unit;
+        this._tickTerrain(unit);
         if (this._partyIds.has(unit.id)) this.partyTurns += 1;
         unit._movedThisTurn = false;
         unit._momentumMult = null;
@@ -536,15 +536,43 @@ export class TacticalBattle {
         return new Set([posKey(center)]);
     }
 
-    // Reshape the terrain of affected cells. Cells with someone standing on them are left
-    // alone so nobody ends up inside a raised block.
-    _applyTerrain(ab, affectedTiles) {
-        const occupied = new Set(this.units.filter(u => !isDead(u)).map(posKey));
+    // Reshape the terrain of affected cells. Cells with someone standing on them aren't
+    // raised, so nobody ends up inside a block; a unit on ground that sinks drops with it.
+    // Terrain with `turns` crumbles back at the start of the caster's turn that many turns
+    // on, or as soon as the caster is down (_tickTerrain), so a wall can't cut a fight off
+    // for good.
+    _applyTerrain(source, abKey, affectedTiles) {
+        const fx = ABILITIES[abKey].terrainEffect;
+        const living = this.units.filter(u => !isDead(u));
+        const occupied = new Set(living.map(posKey));
+        const changes = [];
         for (const key of affectedTiles) {
-            if (ab.terrainEffect.raise && occupied.has(key)) continue;
+            if (fx.raise && occupied.has(key)) continue;
             const p = parseKey(key);
-            applyTerrainEffect(this.map, getCell(this.map, p.x, p.y, p.z), ab.terrainEffect);
+            changes.push(...applyTerrainEffect(this.map, getCell(this.map, p.x, p.y, p.z), fx));
         }
+        if (!changes.length) return;
+        for (const u of living) settleUnit(this, source, u, abKey);
+        if (fx.turns > 0) (this._timedTerrain ??= []).push({ ownerId: source.id, turns: fx.turns, changes });
+        this.logMsg(`${source.name} reshapes the terrain!`);
+    }
+
+    // Counts down temporary terrain (see _applyTerrain) at the start of `unit`'s turn.
+    _tickTerrain(unit) {
+        if (!this._timedTerrain?.length) return;
+        const keep = [];
+        let crumbled = false;
+        for (const t of this._timedTerrain) {
+            const owner = this.units.find(u => u.id === t.ownerId);
+            if (owner === unit) t.turns -= 1;
+            if (t.turns > 0 && owner && isConscious(owner)) { keep.push(t); continue; }
+            revertTerrain(this.map, t.changes);
+            crumbled = true;
+        }
+        this._timedTerrain = keep;
+        if (!crumbled) return;
+        for (const u of this.units) settleUnit(this, null, u);
+        this.logMsg('Raised stone crumbles away.');
     }
 
     // Update AoE preview when hovering a target tile
@@ -653,7 +681,7 @@ export class TacticalBattle {
 
         // Summon abilities: place a new creature on the target tile.
         if (ab.isSummon) {
-            this._resolveSummon(source, ab, tx, ty, tz);
+            this._resolveSummon(source, ab, tx, ty, tz, this.selectedAbility);
             this.selectedAbility = null;
             this.abilityRotation = 0;
             this.abilityRange = new Set();
@@ -690,10 +718,7 @@ export class TacticalBattle {
             this._applyResult(source, target, this.selectedAbility, result);
         }
 
-        if (ab.terrainEffect) {
-            this._applyTerrain(ab, affectedTiles);
-            this.logMsg(`${source.name} reshapes the terrain!`);
-        }
+        if (ab.terrainEffect) this._applyTerrain(source, this.selectedAbility, affectedTiles);
 
         this.selectedAbility = null;
         this.abilityRotation = 0;
@@ -741,7 +766,7 @@ export class TacticalBattle {
                 this.logMsg(`${unit.name}'s ${ab.name} fires!`);
 
                 if (ab.isSummon) {
-                    this._resolveSummon(unit, ab, targetX, targetY, targetZ);
+                    this._resolveSummon(unit, ab, targetX, targetY, targetZ, ability);
                     fired.push({ unit, targetX, targetY, ability });
                     continue;
                 }
@@ -762,10 +787,7 @@ export class TacticalBattle {
                     this._applyResult(unit, target, ability, result);
                 }
 
-                if (ab.terrainEffect) {
-                    this._applyTerrain(ab, affectedTiles);
-                    this.logMsg(`${unit.name} reshapes the terrain!`);
-                }
+                if (ab.terrainEffect) this._applyTerrain(unit, ability, affectedTiles);
             }
 
             fired.push({ unit, targetX, targetY, ability });
@@ -794,7 +816,7 @@ export class TacticalBattle {
         }
 
         if (ab.isSummon) {
-            this._resolveSummon(unit, ab, tx, ty, tz);
+            this._resolveSummon(unit, ab, tx, ty, tz, abilityKey);
             return;
         }
 
@@ -803,7 +825,7 @@ export class TacticalBattle {
             this._checkVictory();
             return;
         }
-        const affectedTiles = ab.aoe > 0 ? computeAoeArea(this.map, { x: tx, y: ty, z: tz }, ab.aoe) : new Set([cellKey(tx, ty, tz)]);
+        const affectedTiles = this._affectedCells(ab, tx, ty, tz, 0);
         const targets = this._targetsIn(unit, ab, affectedTiles);
         this._emitArea(unit, abilityKey, affectedTiles, { x: tx, y: ty, z: tz });
 
@@ -813,6 +835,7 @@ export class TacticalBattle {
             const result = resolveAbility(unit, target, abilityKey, this.map);
             this._applyResult(unit, target, abilityKey, result);
         }
+        if (ab.terrainEffect) this._applyTerrain(unit, abilityKey, affectedTiles);
 
         this._checkVictory();
     }
@@ -885,7 +908,13 @@ export class TacticalBattle {
 
     // Spawn a summoned creature on (tx, ty, tz) for the given source unit's team.
     // Returns the new unit, or null if the tile was occupied or impassable.
-    _resolveSummon(source, ab, tx, ty, tz = null) {
+    // `key` is the skill that summons (for summonLimit, which counts per skill). A skill already
+    // at its limit calls nothing (a charged summon can fill up while it charges).
+    _resolveSummon(source, ab, tx, ty, tz = null, key = null) {
+        if (key && summonRoom(source, key) <= 0) {
+            this.logMsg(`${source.name} already has all the ${ab.summonName ?? 'summons'} ${ab.name ?? 'it'} can hold.`);
+            return null;
+        }
         const tile = getCell(this.map, tx, ty, tz);
         const occupied = tile && this.units.some(u => !isDead(u) && posKey(u) === posKey(tile));
         if (occupied || !tile || !tile.passable) {
@@ -895,9 +924,10 @@ export class TacticalBattle {
 
         const summon = createUnit(ab.summonName, ab.summonJob, source.team, tx, ty, { ct: 0, z: tile.z });
         summon.summonerId = source.id;
-        // For summonLimit (see summonCapped): the summoner's creatures, by kind.
+        // For summonLimit (see summonCapped): the summoner's creatures, by the skill that called them.
+        const group = summonGroup(key ?? ab.summonJob);
         source.summoned = source.summoned || {};
-        source.summoned[ab.summonJob] = [...(source.summoned[ab.summonJob] ?? []), summon];
+        source.summoned[group] = [...(source.summoned[group] ?? []), summon];
         // summonScale: a summoned creature weaker (or stronger) than one of its kind met in the
         // wild, e.g. Call Wolf's wolf against the Pack Wolves enemies field.
         if (ab.summonScale != null) {
@@ -924,9 +954,9 @@ export class TacticalBattle {
         // Player-team summons are tracked so battle-scene can add them to _autoUnits.
         if (source.team === 'player') this._pendingSummons.push(summon.id);
         // Hall of Mirrors: more than one at a time, on free cells next to the first.
-        for (let i = 1; i < (ab.summonCount ?? 1); i++) {
+        for (let i = 1; i < (ab.summonCount ?? 1) && (!key || summonRoom(source, key) > 0); i++) {
             const free = this._freeCellsAround(summon, 1)[0];
-            if (free) this._resolveSummon(source, { ...ab, summonCount: 1 }, free.x, free.y, free.z);
+            if (free) this._resolveSummon(source, { ...ab, summonCount: 1 }, free.x, free.y, free.z, key);
         }
         return summon;
     }
@@ -1032,10 +1062,12 @@ export class TacticalBattle {
             return;
         }
         if (ab.corpseEffect === 'raise') {
-            for (const body of bodies.slice(0, ab.corpseCount ?? 1)) {
+            // Up to corpseCount bodies, but no more than the skill's summonLimit has room for.
+            const count = Math.min(ab.corpseCount ?? 1, summonRoom(source, key));
+            for (const body of bodies.slice(0, count)) {
                 this._consumeBody(body);
                 this.logMsg(`${body.name} rises again for ${source.name}!`);
-                this._resolveSummon(source, ab, body.x, body.y, body.z);
+                this._resolveSummon(source, ab, body.x, body.y, body.z, key);
             }
             return;
         }
@@ -1067,11 +1099,11 @@ export class TacticalBattle {
         // Relic (and boss) triggers on someone going down (triggers.js), while it's still a
         // knockout: before a copy shatters or a Phylactery brings it back.
         if (isUnconscious(unit)) onUnitDown(this, unit, source);
-        // A copy (Mirror Image) shatters: there is no body to revive or raise.
+        // A copy (Mirror Image) shatters, a dummy falls apart: there is no body to revive or raise.
         if (JOB_STATS[unit.job]?.inert && !isDead(unit)) {
             unit.status = unit.status.filter(s => s !== 'unconscious');
             unit.status.push('dead');
-            this.logMsg(`${unit.name} shatters!`);
+            this.logMsg(`${unit.name} ${JOB_STATS[unit.job].breakText ?? 'shatters!'}`);
         }
         tryDownReactions(this, unit, source);
         for (const u of this.livingUnits) {

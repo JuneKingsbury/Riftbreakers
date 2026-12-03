@@ -6,8 +6,9 @@ import assert from 'node:assert/strict';
 import { createUnit } from '../../js/tactical/units.js';
 import { standZ } from '../../js/tactical/battle-map.js';
 import { TacticalBattle } from '../../js/tactical/battle.js';
-import { getEffectiveStat } from '../../js/tactical/abilities.js';
+import { getEffectiveStat, summonCapped } from '../../js/tactical/abilities.js';
 import { JOB_DATA } from '../../js/content/jobs.js';
+import { JOB_STATS } from '../../js/tactical/data-registry.js';
 import { EQUIPMENT } from '../../js/tactical/data/equipment.js';
 import { allowedEquipTypes } from '../../js/tactical/data-registry.js';
 import { runScript } from '../../js/tactical/ai/script-runtime.js';
@@ -67,4 +68,66 @@ test('automatic tactics beat the drum for the group once enemies are near, and n
     foe.x = 13;   // far off: no need yet
     for (const u of [a, b, c]) u.buffs = [];
     assert.notEqual(runScript(script, drummer, units, map).act.ability, 'rallying_beat');
+});
+
+// ---- The Stitched Poppet's dummy ----
+
+test('the Stitched Poppet grants Stitch Dummy: a do-nothing target enemies would rather hit, one at a time', () => {
+    // GIVEN: a hero wearing the Poppet (any class can wear a trinket)
+    assert.deepEqual(EQUIPMENT.stitched_poppet.grants, ['stitch_dummy']);
+    assert.ok(!EQUIPMENT.stitched_poppet.grantsPassive, 'just the dummy: Reflex Tonic moved to the Verdant Talisman');
+    assert.deepEqual(EQUIPMENT.verdant_talisman.grantsPassive, ['reflex_tonic']);
+    const hero = Object.assign(mk('Hero', 'warden', 'player', 3, 2, EQUIPMENT.stitched_poppet.grants), { mp: 99, maxMp: 99 });
+    const foe = mk('Foe', 'goblin', 'enemy', 8, 2);
+    const battle = new TacticalBattle(map, [hero, foe]);
+
+    // WHEN: it stitches a dummy two tiles away
+    battle.applyEnemyAbility(hero, 'stitch_dummy', 5, 2);
+
+    // THEN: a dummy of the hero's side stands there; it doesn't act, and enemies are drawn to it
+    const dummy = battle.units.find(u => u.job === 'stitched_dummy');
+    assert.ok(dummy, 'a dummy appears');
+    assert.deepEqual([dummy.x, dummy.y, dummy.team, dummy.summonerId], [5, 2, 'player', hero.id]);
+    assert.ok(JOB_STATS.stitched_dummy.inert && JOB_STATS.stitched_dummy.lure > 1);
+    // ...and a second can't be stitched while it stands
+    assert.ok(summonCapped(hero, 'stitch_dummy'));
+    dummy.hp = 0;
+    dummy.status.push('dead');
+    assert.ok(!summonCapped(hero, 'stitch_dummy'), 'another once it is gone');
+});
+
+test('an Illusionist with the Poppet keeps a dummy and a Mirror Image apart: neither blocks the other', () => {
+    const ill = Object.assign(mk('Ill', 'illusionist', 'player', 3, 2, ['mirror_image', 'stitch_dummy']), { mp: 99, maxMp: 99 });
+    const battle = new TacticalBattle(map, [ill, mk('Foe', 'goblin', 'enemy', 12, 2)]);
+    battle.applyEnemyAbility(ill, 'stitch_dummy', 4, 2);
+    assert.ok(summonCapped(ill, 'stitch_dummy'));
+    assert.ok(!summonCapped(ill, 'mirror_image'), 'the dummy does not count against Mirror Image');
+});
+
+test('automatic tactics stitch a dummy once enemies close in, and not a second while it stands', () => {
+    const hero = Object.assign(mk('Hero', 'novice', 'player', 3, 2, ['stitch_dummy']), { mp: 99, maxMp: 99 });
+    const foe = mk('Foe', 'goblin', 'enemy', 6, 2);
+    const battle = new TacticalBattle(map, [hero, foe]);
+    const script = autoScriptFor('novice', hero.abilities);
+    const first = runScript(script, hero, battle.livingUnits, map);
+    assert.equal(first.act.ability, 'stitch_dummy');
+    battle.applyEnemyAbility(hero, 'stitch_dummy', first.act.x ?? 4, first.act.y ?? 2);
+    assert.notEqual(runScript(script, hero, battle.livingUnits, map).act.ability, 'stitch_dummy');
+});
+
+test('a destroyed dummy falls apart, while a Mirror Image still shatters', () => {
+    const ill = Object.assign(mk('Ill', 'illusionist', 'player', 3, 2, ['mirror_image', 'stitch_dummy']), { mp: 99, maxMp: 99 });
+    const foe = mk('Foe', 'goblin', 'enemy', 12, 2);
+    const battle = new TacticalBattle(map, [ill, foe]);
+    battle.applyEnemyAbility(ill, 'stitch_dummy', 4, 2);
+    battle.applyEnemyAbility(ill, 'mirror_image', 3, 3);
+    for (const job of ['stitched_dummy', 'decoy']) {
+        const u = battle.units.find(x => x.job === job);
+        u.hp = 0;
+        battle._knockOut(u, foe, 'attack');
+        assert.ok(u.status.includes('dead'), `${job}: gone for good`);
+    }
+    const log = battle.log.map(l => (typeof l === 'string' ? l : l.text ?? String(l))).join('\n');
+    assert.match(log, /Stitched Dummy falls apart!/);
+    assert.match(log, /Mirror Image shatters!/);
 });

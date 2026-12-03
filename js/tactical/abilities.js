@@ -1,6 +1,6 @@
 import { hasLineOfSight, MAX_CLIMB, settleZ, unitCell, stepNeighbors, columnCells, cellsNear, posKey, parseKey } from './battle-map.js';
 import { faceToward, isUnconscious, isDead } from './units.js';
-import { ABILITIES, JOB_STATS, BASE_CRIT } from './data-registry.js';
+import { ABILITIES, JOB_STATS, BASE_CRIT, baseKey } from './data-registry.js';
 import { moveEntity } from '../systems/movement-lerp.js';
 import { NEGATIVE_STATUSES, POSITIVE_STATUSES, STATUS_ALIASES } from '../content/vocab.js';
 
@@ -58,7 +58,12 @@ function mergeSupports(abs) {
         if (ab.surviveLethal) out.surviveLethal = true;
         if (ab.shoveImmune) out.shoveImmune = true;
         if (ab.noFallDamage) out.noFallDamage = true;
-        if (ab.attackShove != null) out.attackShove = Math.max(out.attackShove ?? 0, ab.attackShove);
+        // The longest on-hit shove or pull wins, with its own chance and reach.
+        if (ab.attackShove && Math.abs(ab.attackShove) > Math.abs(out.attackShove ?? 0)) {
+            out.attackShove = ab.attackShove;
+            out.attackShoveChance = ab.attackShoveChance ?? 1;
+            out.attackShoveRanged = !!ab.attackShoveRanged;
+        }
         if (ab.attackProc && !out.attackProc) out.attackProc = ab.attackProc;
         if (ab.precise) out.precise = true;
         if (ab.partyStartCt != null) out.partyStartCt = Math.max(out.partyStartCt ?? 0, ab.partyStartCt);
@@ -221,16 +226,33 @@ export function critChance(source, ab) {
 }
 
 // ---- Summon limits ----
-// A summon with summonLimit can't be cast while the caster already has that many of its
-// creatures standing (e.g. one wolf at a time). Summoners keep their creatures in
-// unit.summoned[summonJob]; battle.js adds to it when a summon appears.
-export function standingSummons(unit, summonJob) {
-    return (unit.summoned?.[summonJob] ?? []).filter(u => !isDead(u) && !isUnconscious(u) && u.hp > 0);
+// A summon (or a corpse raise) with summonLimit can't be cast while the caster already has
+// that many standing from that same skill (e.g. one wolf at a time), and a cast that calls
+// several (Hall of Mirrors, Mass Raise) only fills the room left (summonRoom). Each skill counts on its own, whatever it
+// summons: Mirror Image's copies don't count against Hall of Mirrors', nor Call of the Pack's
+// wolf against Call Wolf's. A skill's ranks are one skill. Summoners keep their creatures in
+// unit.summoned[summonGroup(key)]; battle.js adds to it when a summon appears.
+
+/** The group a skill's summons are counted in: the skill itself, any rank. */
+export function summonGroup(key) {
+    return baseKey(key);
+}
+
+export function standingSummons(unit, key) {
+    return (unit.summoned?.[summonGroup(key)] ?? []).filter(u => !isDead(u) && !isUnconscious(u) && u.hp > 0);
+}
+
+const summons = (ab) => !!ab && (ab.isSummon || ab.corpseEffect === 'raise');
+
+/** How many more `key` may call before its summonLimit (Infinity with no limit). */
+export function summonRoom(unit, key) {
+    const ab = ABILITIES[key];
+    if (!summons(ab) || ab.summonLimit == null) return Infinity;
+    return Math.max(0, ab.summonLimit - standingSummons(unit, key).length);
 }
 
 export function summonCapped(unit, key) {
-    const ab = ABILITIES[key];
-    return !!ab?.isSummon && ab.summonLimit != null && standingSummons(unit, ab.summonJob).length >= ab.summonLimit;
+    return summonRoom(unit, key) <= 0;
 }
 
 // Movement works on cells (battle-map.js): keys are "x,y,z" and steps carry z, so a unit

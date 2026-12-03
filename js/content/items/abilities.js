@@ -262,4 +262,78 @@ export const abilities = {
         onMove: { hpPct: 0.08 },
         desc: 'Each step takes you where the blow will not land. Heal 8% of max HP after moving.',
     },
+
+    // ---- Shoves, pulls and terrain ----
+
+    // Knockback weapons (weapons.js): a chance to shove on a hit.
+    rams_horn: {
+        extends: 'support', name: "Ram's Horn", passiveMpCost: 0, dmgDealt: null,
+        attackShove: 1, attackShoveChance: 0.3,
+        desc: 'Your melee hits have a 30% chance to shove the target back a tile: off a ledge, into a wall, or over the edge.',
+    },
+    siege_force: {
+        extends: 'support', name: 'Siege Force', passiveMpCost: 0, dmgDealt: null,
+        attackShove: 2, attackShoveChance: 0.4,
+        desc: 'Your melee hits have a 40% chance to shove the target back 2 tiles.',
+    },
+    thunder_bolts: {
+        extends: 'support', name: 'Thunder Bolts', passiveMpCost: 0, dmgDealt: null,
+        attackShove: 1, attackShoveChance: 0.35, attackShoveRanged: true,
+        desc: 'Your single-target physical hits, near or far, have a 35% chance to knock the target back a tile.',
+    },
+    gale_arrows: {
+        extends: 'support', name: 'Gale Arrows', passiveMpCost: 0, dmgDealt: null,
+        attackShove: 1, attackShoveChance: 0.25, attackShoveRanged: true,
+        desc: 'Your single-target physical hits, near or far, have a 25% chance to knock the target back a tile.',
+    },
+
+    // Hooked Shield: a front-liner hauls a back-row enemy in.
+    hook_and_haul: {
+        extends: 'attack', name: 'Hook and Haul', range: 4, mpCost: 6, actionCost: 45, basePower: 0.6,
+        animType: 'shot', projectileColor: '#bbbbbb', shove: -3,
+        desc: 'Hurls a hooked chain at an enemy up to 4 tiles away and hauls it up to 3 tiles toward you. Drag archers and casters into the front line.',
+    },
+
+    // Earthcaller Horn: the ground gives way.
+    sinkhole: {
+        name: 'Sinkhole', type: 'magic', range: 4, aoe: 1, requiresLos: false, mpCost: 16, actionCost: 50,
+        targetType: 'enemy', basePower: 0.7, element: 'earth', animType: 'cast',
+        projectileColor: '#8a6a44', chargeTime: 25,
+        applyStatus: 'slow', statusDuration: 2,
+        terrainEffect: { setType: 'mud', lower: 1, affectTiles: 'passable' },
+        desc: 'The ground gives way under a group of enemies. Damages and slows them for {turns}, and the area sinks a level and turns to mud for the rest of the battle.',
+    },
+
+    // Thornseed Pouch: a ring of hedge.
+    thicket_snare: {
+        name: 'Thicket Snare', type: 'magic', range: 4, aoe: 1, requiresLos: false, mpCost: 14, actionCost: 45,
+        targetType: 'enemy', basePower: 0.4, element: 'nature', animType: 'cast',
+        projectileColor: '#3f8a2a', chargeTime: 0,
+        terrainEffect: { setType: 'hedge', raise: 2, affectTiles: 'passable', turns: 3 },
+        desc: 'Seeds burst into a thicket around an enemy. Light damage, and hedges grow on the empty tiles around it, hemming it in for 3 of your turns.',
+    },
+
+    // Repelling Charm: a reaction that shoves melee attackers off.
+    repel_blow: {
+        extends: 'attack', name: 'Repel', basePower: 0.5, shove: 1,
+        desc: 'A burst of force that throws a melee attacker back a tile.',
+    },
+    repel: {
+        extends: 'counter', name: 'Repel', chance: 0.35, counterWith: 'repel_blow',
+        desc: 'When struck in melee, you may throw the attacker back a tile with a burst of force.',
+    },
+
+    // Ironshod Boots: planted feet.
+    iron_footing: {
+        extends: 'support', name: 'Iron Footing', passiveMpCost: 0, dmgDealt: null, shoveImmune: true,
+        desc: 'Your feet are planted like iron. Shoves and pulls never move you.',
+    },
+
+    // Stitched Poppet: a dummy to take the hits.
+    stitch_dummy: {
+        extends: 'call_wisp', name: 'Stitch Dummy', range: 2, mpCost: 10, actionCost: 35,
+        summonJob: 'stitched_dummy', summonName: 'Stitched Dummy', summonLimit: 1,
+        element: null, projectileColor: '#d8b87a',
+        desc: 'Sets a stitched dummy on a tile up to 2 away. Enemies would rather strike it than you. One at a time.',
+    },
 };

@@ -60,8 +60,8 @@ export const abilities = {
 
     raise_dead: {
         name: 'Raise Dead', type: 'magic', range: 3, aoe: 0, mpCost: 16, actionCost: 50,
-        targetType: 'corpse', corpseEffect: 'raise', summonJob: 'skeleton', summonName: 'Skeleton',
-        element: 'necrotic', animType: 'cast', projectileColor: '#ccddcc', chargeTime: 20, requiresLos: false,
+        targetType: 'corpse', corpseEffect: 'raise', summonJob: 'skeleton', summonName: 'Skeleton', summonLimit: 1,
+        element: 'necrotic', animType: 'cast', projectileColor: '#ccddcc', chargeTime: 10, requiresLos: false,
         desc: 'A knocked-out enemy rises as a skeleton that fights for you. The body is used up.',
     },
 

@@ -8,7 +8,8 @@ import { JOB_DATA } from '../content/jobs.js';
 import { REALMS } from './data/realms.js';
 import { BACKDROPS } from './data/backdrops.js';
 import { notifySaved } from './save-events.js';
-import { isDailyDate } from './leaderboard-rules.js';
+import { isDailyDate, TIER_HEAT } from './leaderboard-rules.js';
+import { MAX_HEAT, HEAT_STEP, heatMultiplier, heatCapFromTier, heatCapAfterWin } from './pressure.js';
 
 export const PROFILE_KEY = 'riftbreak.profile.v1';
 
@@ -63,9 +64,9 @@ export function defaultStorage() {
 }
 
 export function newProfile() {
-    // stats.riftTier: the highest Rift Tier the profile may choose (see RIFT_TIERS).
+    // stats.maxHeat: the most Rift Pressure points the profile may pick (pressure.js).
     return {
-        renown: 0, unlocked: [], stats: { runs: 0, wins: 0, bestAct: 0, bestFloor: 0, riftTier: 0, bestDepth: 0 },
+        renown: 0, unlocked: [], stats: { runs: 0, wins: 0, bestAct: 0, bestFloor: 0, maxHeat: 0, bestDepth: 0 },
         items: [],        // every item ever obtained, by base key (an enchanted find counts as its item)
         bestRuns: [],     // summaries of the best finished runs, won or lost, highest score first (see runSummary)
         bossKills: {},    // boss fight id → times defeated, across all runs
@@ -92,9 +93,10 @@ export function sanitizeProfile(data) {
     const stats = data.stats && typeof data.stats === 'object' ? data.stats : {};
     for (const key of Object.keys(p.stats)) p.stats[key] = count(stats[key]);
     p.stats.wins = Math.min(p.stats.wins, p.stats.runs);
-    p.stats.riftTier = Math.min(MAX_RIFT_TIER, p.stats.riftTier);
-    // Profiles from before Rift Tiers: a past win opens the first tier.
-    if (p.stats.wins > 0 && p.stats.riftTier === 0) p.stats.riftTier = 1;
+    // Profiles from before Rift Pressure kept the highest Rift Tier they could pick instead: they
+    // may pick as many points as it stood for. Any past win opens the first step.
+    p.stats.maxHeat = Math.min(MAX_HEAT, Math.max(p.stats.maxHeat, heatCapFromTier(count(stats.riftTier)),
+        p.stats.wins > 0 ? HEAT_STEP : 0));
     if (Array.isArray(data.rewards)) p.rewards = [...new Set(data.rewards.filter(r => Object.hasOwn(COLLECTION_REWARDS, r)))];
     if (Array.isArray(data.items)) p.items = [...new Set(data.items.filter(isBaseItem))];
     // Profiles from before high scores kept only their wins (bestWins), and profiles from before
@@ -164,8 +166,12 @@ function sanitizeRun(w) {
         relics: count(w.relics), renown: count(w.renown),
         score: count(w.score),
         startPartySize: Math.min(3, count(w.startPartySize, 3)) || 3,
-        tier: Math.min(MAX_RIFT_TIER, count(w.tier)),
+        // Rift Pressure points (runs from before it kept their Rift Tier).
+        heat: Math.min(MAX_HEAT, w.heat != null ? count(w.heat) : TIER_HEAT[Math.min(6, count(w.tier))]),
         challenge: isChallenge(w.challenge) ? w.challenge : null,
+        // The run code that replays it (run-code.js), and whether it was started from one.
+        code: typeof w.code === 'string' && /^[A-Z0-9-]{1,120}$/.test(w.code) ? w.code : '',
+        fromCode: w.fromCode === true,
         // The Eastern Time date of a daily run (daily.js), or null.
         daily: isDailyDate(w.daily) ? w.daily : null,
         // A per-run id, so the leaderboard takes each run once (see leaderboard.js).
@@ -194,8 +200,10 @@ export function runSummary(run, renown, now = new Date()) {
         renown,
         score: run.score || 0,
         startPartySize: run.startPartySize ?? 3,
-        tier: run.options?.tier ?? 0,
+        heat: run.heat ?? 0,
         challenge: run.options?.challenge ?? null,
+        code: run.code ?? '',
+        fromCode: run.options?.fromCode === true,
         daily: run.options?.daily ?? null,
         id: `${(run.seed >>> 0).toString(36)}-${now.getTime().toString(36)}`,
     });
@@ -269,38 +277,38 @@ export function unlockedJobs(profile) {
     return jobs;
 }
 
-// ---- Rift Tiers ----
-// Optional difficulty for a run, chosen on the New Run screen. Each tier keeps the ones below
-// it and adds one more twist, for more renown. Winning at a tier opens the next one; the first
-// tier opens with the first win.
-export const RIFT_TIERS = [
-    { name: 'No tier', desc: 'The rifts as you know them.', renown: 0 },
-    { name: 'Tier I: Hardened', desc: 'Elites and bosses are tougher: +10 HP, +2 ATK and +2 MAT each.', renown: 0.25 },
-    { name: 'Tier II: Rift Tax', desc: 'Shop prices are 25% higher.', renown: 0.5 },
-    { name: 'Tier III: Slim Pickings', desc: 'Battles pay 30% less gold, and their rewards offer one fewer item to choose from.', renown: 0.75 },
-    { name: 'Tier IV: Gathering Storm', desc: 'Every enemy gains +8 HP and +1 to ATK, DEF, MAT and MDF, and bosses bring one more ally.', renown: 1 },
-    { name: 'Tier V: Riftstorm', desc: 'Every enemy gains another +8 HP and +1 to ATK and MAT, and elites bring one more ally.', renown: 1.5 },
-    { name: 'Tier VI: Unstable Rift', desc: 'Elite leaders gain one more affix.', renown: 2 },
-];
-export const MAX_RIFT_TIER = RIFT_TIERS.length - 1;
-
 // Challenge runs: starting with fewer than three members earns extra renown.
 export const SMALL_PARTY_RENOWN = { 1: 0.5, 2: 0.25 };
 
-/** The renown multiplier for a run: its Rift Tier and its starting party size, added up. */
-export function renownMultiplier(tier = 0, startPartySize = 3) {
-    return 1 + (RIFT_TIERS[tier]?.renown ?? 0) + (SMALL_PARTY_RENOWN[startPartySize] ?? 0);
+/** The renown multiplier for a run: its Rift Pressure (pressure.js) and its starting party size. */
+export function renownMultiplier(heat = 0, startPartySize = 3) {
+    return Math.round((heatMultiplier(heat) + (SMALL_PARTY_RENOWN[startPartySize] ?? 0)) * 100) / 100;
 }
 
 // ---- Challenge runs (Feats > Challenges) ----
-// A run may take one challenge, at any Rift Tier and party size. Renown and score work as
-// usual, but challenge runs can't go on the online leaderboard (its entries don't say which
-// challenge a run took). Winning one checks it off in Feats with the winning team.
+// A challenge run plays by one fixed rule, with no Rift Pressure (Random Mode aside: it adds
+// no strength). It earns renown as usual but can't go on the online leaderboard (its entries
+// don't say which challenge a run took). Winning one checks it off in Feats with the winning
+// team, adds its reward item to the loot pool for every run after, and lets its rule be
+// switched on for fun in any run (pressure.js `rules`, worth no points).
+//
+// partySize: exactly how many heroes start. noRecruits: the run meets no recruits.
+// reward: a featOnly item. Switched on for fun, a rule keeps both (start.js, RunState).
+// Append new challenges at the end.
 export const CHALLENGES = {
-    no_gold:       { name: 'Empty Purse', desc: 'No gold all run: you start with none, nothing pays any, and there are no shops.' },
-    no_promotions: { name: 'Humble Origins', desc: 'No class promotions: everyone stays in their Tier 1 class.' },
-    one_choice:    { name: 'Take It or Leave It', desc: 'Every battle reward offers one item, and bosses offer one relic, instead of a choice.' },
+    no_gold:       { name: 'Empty Purse', reward: 'paupers_band', desc: 'No gold all run: you start with none, nothing pays any, and there are no shops.' },
+    no_promotions: { name: 'Humble Origins', reward: 'apprentice_token', desc: 'No class promotions: everyone stays in their Tier 1 class.' },
+    one_choice:    { name: 'Take It or Leave It', reward: 'gamblers_die', desc: 'Every battle reward offers one item, and bosses offer one relic, instead of a choice.' },
+    lone_wolf:     { name: 'Lone Wolf', reward: 'lone_wolf_fang', partySize: 1, noRecruits: true, desc: 'One hero, start to finish: you set out alone and meet no recruits on the road.' },
+    no_rest:       { name: 'No Rest for the Weary', reward: 'tireless_treads', desc: 'No rest sites: the floor before each boss is one more fight instead.' },
+    gauntlet:      { name: 'The Gauntlet', reward: 'champions_sigil', desc: 'Elite fights come up three times as often.' },
+    three_musketeers: { name: 'The Three Musketeers', reward: 'musketeers_sash', partySize: 3, noRecruits: true, desc: 'All for one: you set out with exactly three heroes, and no one else joins on the road.' },
 };
+
+/** Challenges the profile has won: their rules may be switched on in any run. */
+export function wonChallenges(profile) {
+    return Object.keys(CHALLENGES).filter(id => profile?.challenges?.[id]);
+}
 
 const isChallenge = (c) => typeof c === 'string' && Object.hasOwn(CHALLENGES, c);
 
@@ -334,8 +342,13 @@ export function claimCollectionRewards(profile) {
     return out;
 }
 
-// Run options implied by a profile's unlocks (see RunState).
-export function runOptions(profile) {
+// Run options implied by a profile's unlocks (see RunState). With noUpgrades (Rift Pressure),
+// only the classes owned and the items earned from Feats carry over: no bought run perks.
+export function runOptions(profile, { noUpgrades = false } = {}) {
+    if (noUpgrades) {
+        const own = runOptions(profile);
+        return { ...runOptions(null), jobs: own.jobs, featItems: own.featItems };
+    }
     const has = (k) => hasUnlock(profile, k);
     return {
         jobs:          unlockedJobs(profile),
@@ -354,9 +367,14 @@ export function runOptions(profile) {
         relicCodex:    has('relic_codex'),
         scoutsReport:  has('scouts_report'),
         tacticsCodex:  has('tacticians_codex'),
-        // Items that can only be found once a collection reward has been earned.
-        featItems:     Object.entries(COLLECTION_REWARDS).filter(([id, r]) => r.item && profile?.rewards?.includes(id)).map(([, r]) => r.item),
-        tier:          0,   // set on the New Run screen (RIFT_TIERS)
+        // Items that can only be found once earned: by a collection reward or a won challenge.
+        featItems:     [
+            ...Object.entries(COLLECTION_REWARDS).filter(([id, r]) => r.item && profile?.rewards?.includes(id)).map(([, r]) => r.item),
+            ...wonChallenges(profile).map(id => CHALLENGES[id].reward),
+        ],
+        // The bought perks above, for the run code (run-code.js).
+        perks:         Object.keys(UNLOCKS).filter(k => has(k) && !UNLOCKS[k].job && !UNLOCKS[k].backdrop),
+        pressure:      null,   // set on the New Run screen (pressure.js); null is none
         challenge:     null,   // set when started from Feats > Challenges (CHALLENGES)
     };
 }
@@ -380,16 +398,20 @@ export function noteEndlessDepth(profile, run) {
     if (run.endless) profile.stats.bestDepth = Math.max(profile.stats.bestDepth, run.endless.depth);
 }
 
-// Records a finished run in the profile. Returns the renown earned.
+// Records a finished run in the profile. Returns the renown earned. A run started from someone's
+// run code (run-code.js) is just for fun: it may use classes and perks the profile doesn't own,
+// so it counts for nothing (no renown, stats, high score or unlocks).
 export function recordRun(profile, run, now = new Date()) {
+    if (run.options?.fromCode) return 0;
     const won = runWon(run);
-    const tier = run.options?.tier ?? 0;
-    const earned = Math.round(renownFor(run.stats, won) * renownMultiplier(tier, run.startPartySize ?? 3));
+    const heat = run.heat ?? 0;
+    const earned = Math.round(renownFor(run.stats, won) * renownMultiplier(heat, run.startPartySize ?? 3));
     profile.renown += earned;
     profile.stats.runs += 1;
     if (won) profile.stats.wins += 1;
-    // A win opens the next Rift Tier.
-    if (won) profile.stats.riftTier = Math.max(profile.stats.riftTier ?? 0, Math.min(MAX_RIFT_TIER, tier + 1));
+    // A win opens more Rift Pressure: up to HEAT_STEP past what it was won at. (Challenge runs
+    // play without it, so they open only the first step.)
+    if (won) profile.stats.maxHeat = heatCapAfterWin(profile.stats.maxHeat ?? 0, run.options?.challenge ? 0 : heat);
     profile.stats.bestAct = Math.max(profile.stats.bestAct, run.act);
     profile.stats.bestFloor = Math.max(profile.stats.bestFloor, run.stats.floors || 0);
     noteItems(profile, run);

@@ -163,7 +163,8 @@ test('delayed tile effects wait for battle time, so they keep pace with the play
 });
 
 test('earth spells rumble as the ground heaves, and thunder cracks over its area', () => {
-    assert.equal(battleEventSound('area', { ability: 'landslide' }), 'terraform');
+    assert.equal(battleEventSound('area', { ability: 'tremor' }), 'terraform');
+    assert.equal(battleEventSound('area', { ability: 'landslide' }), null, 'Landslide reshapes terrain, so it rumbles as it is cast');
     assert.equal(battleEventSound('area', { ability: 'stone_wall' }), null, 'terrain spells rumble as they are cast instead');
     assert.equal(battleEventSound('area', { ability: 'thunder' }), 'thunder');
     assert.equal(battleEventSound('area', { ability: 'fire' }), null);

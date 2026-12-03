@@ -46,12 +46,12 @@ export const jobs = {
         spriteKey: 'tome_guardian',
         char: 'T', color: '#dc9',
     },
-    // Sunken Abyss: every bite feeds it.
+    // Sunken Abyss: every bite feeds it, and it drags its prey in from afar.
     abyssal_leech: {
         maxHp: 46, maxMp: 0,
         spd: 9, atk: 13, def: 6, mat: 2, mdf: 6,
         move: 4, eva: 12,
-        abilities: ['attack'],
+        abilities: ['attack', 'abyssal_grasp'],
         passives: ['enemy_leeching'],
         spriteKey: 'void_horror',
         char: 'L', color: '#6a8',
@@ -66,12 +66,13 @@ export const jobs = {
         spriteKey: 'void_acolyte',
         char: 'm', color: '#a6c',
     },
-    // Palace Fortress: steps in front of its allies' blows. Break it, or go around it.
+    // Palace Fortress: steps in front of its allies' blows and shoves attackers off. Break it,
+    // or go around it.
     palace_shieldbearer: {
         maxHp: 70, maxMp: 0,
         spd: 6, atk: 11, def: 15, mat: 2, mdf: 10,
         move: 3, eva: 6,
-        abilities: ['attack', 'shield_bash'],
+        abilities: ['attack', 'shield_shove'],
         passives: ['enemy_shield_ally'],
         spriteKey: 'kingdom_guard',
         char: 'B', color: '#ccd',
@@ -98,6 +99,15 @@ export const abilities = {
         name: 'Mending Spores', type: 'magic', range: 3, aoe: 1, mpCost: 8, actionCost: 50,
         targetType: 'ally', basePower: 0.5, isHeal: true, animType: 'cast', projectileColor: '#bfe58a', chargeTime: 0,
         desc: 'A cloud of healing spores. Heals the target and allies next to it.',
+    },
+    abyssal_grasp: {
+        extends: 'attack', name: 'Abyssal Grasp', range: 3, actionCost: 45, basePower: 0.6,
+        animType: 'shot', shove: -2,
+        desc: 'A slick tendril lashes out from up to 3 tiles away and drags the target 2 tiles closer.',
+    },
+    shield_shove: {
+        extends: 'shield_bash', name: 'Shield Shove', basePower: 0.6, applyStatus: null, shove: 2,
+        desc: 'Drives its shield forward. Deals damage and shoves the target back 2 tiles.',
     },
     martyr_burst: {
         extends: 'spite_burst', name: 'Martyr\'s Burst', basePower: 1.1,

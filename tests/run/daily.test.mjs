@@ -99,7 +99,7 @@ test('two players get the identical daily run, whatever they have unlocked', () 
     assert.equal(a.serialize(), b.serialize());
     assert.deepEqual(a.party.map(m => m.job), dailyJobs('2026-11-18'));
     assert.equal(a.options.daily, '2026-11-18');
-    assert.equal(a.options.tier, 0);
+    assert.equal(a.heat, 0, 'no Rift Pressure');
     assert.equal(a.options.challenge, null);
     assert.equal(a.options.heirloom, false, 'no unlocks');
     assert.notEqual(createDailyRun('2026-11-19').serialize(), a.serialize());
@@ -149,7 +149,9 @@ test('a daily entry must be a standard start on a real day', () => {
     const entry = entryFromRun(finishedDaily('2026-11-18', storage), 'June');
     assert.equal(validateEntry(entry).error, undefined);
     assert.equal(validateEntry(entry).entry.daily, '2026-11-18');
-    assert.ok(validateEntry({ ...entry, tier: 2 }).error);
+    assert.ok(validateEntry({ ...entry, heat: 2 }).error, 'no Rift Pressure');
+    const { heat, ...legacy } = entry;
+    assert.ok(validateEntry({ ...legacy, tier: 2 }).error, 'nor a Rift Tier, from an older game');
     assert.ok(validateEntry({ ...entry, startPartySize: 1 }).error);
     assert.ok(validateEntry({ ...entry, daily: '2026-02-30' }).error);
     assert.ok(validateEntry({ ...entry, daily: 'today' }).error);

@@ -563,14 +563,19 @@ export class NodeScreens {
             html += `<div style="margin-top:12px;color:#c9a;font-size:11px;line-height:1.5;">This run was recorded when it sealed the final rift.
                 The endless rift was just for fun.</div>`;
         }
-        if (run.renownEarned != null) {
+        if (run.options?.fromCode) {
+            html += `<div style="margin-top:12px;color:#8ab;font-size:11px;">Replayed from a run code: just for fun, so nothing is recorded.</div>`;
+        } else if (run.renownEarned != null) {
             html += `<div style="margin-top:12px;color:#fc6;font-size:13px;">+${run.renownEarned} renown</div>
                 <div style="color:#888;font-size:10px;">Spend renown on unlocks from the title screen.</div>`;
+        }
+        if (run.code) {
+            html += `<div style="margin-top:8px;color:#778;font-size:10px;">Share this run: <span style="color:#bcd;font-family:monospace;user-select:all;">${esc(run.code)}</span></div>`;
         }
         if (run.options?.daily) {
             html += `<div style="margin-top:8px;color:#9cf;font-size:11px;">Daily run score: <b>${run.score || 0}</b></div>
                 <div style="color:#888;font-size:10px;">Submit it from the daily leaderboard on the title screen.</div>`;
-        } else if (won) {
+        } else if (won && !run.options?.fromCode) {
             html += `<div style="margin-top:8px;color:#9cf;font-size:11px;">Final score: <b>${depth ? run.sealedScore ?? 0 : run.score || 0}</b></div>
                 <div style="color:#888;font-size:10px;">Your best wins are kept in Feats &gt; Victories, where you can submit them to the online leaderboard.</div>`;
         }

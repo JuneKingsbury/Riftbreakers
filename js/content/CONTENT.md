@@ -28,7 +28,7 @@ Any of these can be inflicted (`applyStatus`, `attackProc`, `attackerStatus`, `o
 | Key | Name | Kind | Effect | Inflicted by |
 |---|---|---|---|---|
 | `poison` | Poison | harmful | Loses about 6% of max HP at the start of each turn. | Toxic Spores, Plague Flask, Miasma, Venom Strike, Rending Maul, Cutthroat Stab |
-| `slow` | Slow | harmful | The turn gauge fills at half speed. | Ice, Hex, Pinning Shot, Time Lapse, Grave Chill, Arcane Strike, Gravity Well, Tremor, Spirit Lash, Verdant Lash, Doom Hex, Wild Surge, Grasping Stone, Bite, Thorn Volley, Spore Burst, Venom Bite, Soul Drain, Bramble Lash, Crystal Slam, Spore Cloud |
+| `slow` | Slow | harmful | The turn gauge fills at half speed. | Ice, Hex, Pinning Shot, Time Lapse, Grave Chill, Arcane Strike, Gravity Well, Tremor, Spirit Lash, Verdant Lash, Doom Hex, Wild Surge, Grasping Stone, Bite, Thorn Volley, Spore Burst, Venom Bite, Soul Drain, Bramble Lash, Crystal Slam, Spore Cloud, Sinkhole |
 | `silence` | Silence | harmful | Cannot use magic skills or magic reactions. | Mute, Spellbreaker |
 | `sleep` | Sleep | harmful | Skips turns and cannot react. Any damage wakes the unit. | Dream Veil, Mass Sleep |
 | `stun` | Stun | harmful | Loses its next turn and cannot react. | Calcify, Force Pulse, Holy Bind, Holy Chains, Haunting, Fate Seal, Savage Howl, Bulwark Bash, Shield Bash, Charge |
@@ -90,10 +90,10 @@ Set by the engine, not by content (except `defend`, which a reaction can grant w
 |---|---|---|
 | `armor` | `armorKey` | 54 |
 | `helmet` | `helmetKey` | 44 |
-| `weapon` | `weaponKey` | 56 |
-| `tool` | `toolKey` | 44 |
-| `boots` | `bootsKey` | 15 |
-| `trinket` | `trinketKey` | 28 |
+| `weapon` | `weaponKey` | 60 |
+| `tool` | `toolKey` | 46 |
+| `boots` | `bootsKey` | 17 |
+| `trinket` | `trinketKey` | 36 |
 
 | Type | Slots | Worn by (starting classes) | Meaning |
 |---|---|---|---|
@@ -123,6 +123,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 
 | Key | Name | Slot | Defined in | On items now |
 |---|---|---|---|---|
+| `abyssal_grasp` | Abyssal Grasp | action | enemies/realm.js |  |
 | `acid_flask` | Acid Flask | action | classes/alchemist.js |  |
 | `aegis_ward` | Aegis Ward | action | items/abilities.js | Crystal Aegis |
 | `arcane_strike` | Arcane Strike | action | classes/battlemage.js |  |
@@ -179,6 +180,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `hexform` | Hexform | action | items/abilities.js | Mycelium Crown |
 | `holy_bind` | Holy Bind | action | classes/sanctifier.js |  |
 | `holy_chains` | Holy Chains | action | classes/sanctifier.js |  |
+| `hook_and_haul` | Hook and Haul | action | items/abilities.js | Hooked Shield |
 | `hunters_mark` | Hunter's Mark | action | classes/skyhunter.js |  |
 | `ice` | Ice | action | classes/evoker.js |  |
 | `landslide` | Landslide | action | classes/earthshaker.js |  |
@@ -211,6 +213,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `rallying_beat` | Rallying Beat | action | items/abilities.js | Drum of Rallying |
 | `rending_maul` | Rending Maul | action | enemies/bosses.js |  |
 | `renewing_light` | Renewing Light | action | classes/lifeseer.js |  |
+| `repel_blow` | Repel | action | items/abilities.js |  |
 | `reposition` | Reposition | action | classes/warlord.js |  |
 | `rift_bolt` | Rift Bolt | action | classes/riftcaller.js |  |
 | `rock_toss` | Rock Toss | action | classes/stoneshaper.js |  |
@@ -222,7 +225,9 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `seize_the_moment` | Seize the Moment | action | classes/tactician.js |  |
 | `shadow_bolt` | Shadow Bolt | action | enemies/monsters.js |  |
 | `shield_bash` | Shield Bash | action | enemies/monsters.js |  |
+| `shield_shove` | Shield Shove | action | enemies/realm.js |  |
 | `shield_wall` | Shield Wall | action | classes/marshal.js |  |
+| `sinkhole` | Sinkhole | action | items/abilities.js | Earthcaller Horn |
 | `goblin_slash` | Slash | action | enemies/monsters.js |  |
 | `smite` | Smite | action | classes/paladin.js |  |
 | `smoke_bomb` | Smoke Bomb | action | classes/alchemist.js |  |
@@ -237,6 +242,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `spore_cloud` | Spore Cloud | action | items/abilities.js | Heartwood Staff |
 | `starfall` | Starfall | action | classes/skyhunter.js |  |
 | `stimulant` | Stimulant | action | classes/field_surgeon.js |  |
+| `stitch_dummy` | Stitch Dummy | action | items/abilities.js | Stitched Poppet |
 | `stone_aegis` | Stone Aegis | action | classes/warden.js |  |
 | `stone_fist` | Stone Fist | action | classes/stoneshaper.js |  |
 | `stone_spike` | Stone Spike | action | classes/earthshaker.js |  |
@@ -245,6 +251,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `swift_grace` | Swift Grace | action | classes/seer.js |  |
 | `taunt` | Taunt | action | classes/warlord.js |  |
 | `temporal_slip` | Temporal Slip | action | classes/seer.js |  |
+| `thicket_snare` | Thicket Snare | action | items/abilities.js | Thornseed Pouch |
 | `thorn_volley` | Thorn Volley | action | enemies/beasts.js |  |
 | `throw_stone` | Throw Stone | action | enemies/novice.js |  |
 | `thunder` | Thunder | action | classes/evoker.js |  |
@@ -285,7 +292,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `omen_step` | Omen Step | movement | items/abilities.js | Shadow Wraps |
 | `pilgrim_step` | Pilgrim's Step | movement | items/abilities.js | Ashwalker's Cloak |
 | `quake_step` | Quake Step | movement | items/abilities.js | Enchanted Glaive |
-| `restorative_step` | Restorative Step | movement | items/abilities.js | Aether Mantle |
+| `restorative_step` | Restorative Step | movement | items/abilities.js | Aether Mantle, Tireless Treads |
 | `sentinel_step` | Sentinel Step | movement | classes/warden.js | Commander's Crown |
 | `stone_stride` | Stone Stride | movement | classes/stoneshaper.js |  |
 | `take_root` | Take Root | movement | items/abilities.js | Living Bark Armor, Thornstep Boots |
@@ -293,7 +300,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `wraithwalk` | Wraithwalk | movement | classes/gravecaller.js | Mourning Shroud |
 | `aftershock` | Aftershock | reaction | classes/earthshaker.js |  |
 | `arcane_rebuke` | Arcane Rebuke | reaction | classes/battlemage.js |  |
-| `brace` | Brace | reaction | abilities/common.js | Parrying Dagger, Ironclad Effigy |
+| `brace` | Brace | reaction | abilities/common.js | Parrying Dagger, Ironclad Effigy, Champion's Sigil |
 | `relic_thorns` | Bramble Crown | reaction | relics.js |  |
 | `call_of_the_pack` | Call of the Pack | reaction | items/abilities.js | Huntsman's Leathers |
 | `counter` | Counter | reaction | classes/spellblade.js | Abyssal Fang, Sanguine Fang |
@@ -317,7 +324,8 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `premonition` | Premonition | reaction | classes/seer.js |  |
 | `purifying_light` | Purifying Light | reaction | classes/sanctifier.js |  |
 | `read_the_battle` | Read the Battle | reaction | classes/tactician.js |  |
-| `reflex_tonic` | Reflex Tonic | reaction | classes/alchemist.js | Stitched Poppet |
+| `reflex_tonic` | Reflex Tonic | reaction | classes/alchemist.js | Verdant Talisman |
+| `repel` | Repel | reaction | items/abilities.js | Repelling Charm |
 | `retribution` | Retribution | reaction | classes/paladin.js |  |
 | `return_fire` | Return Fire | reaction | classes/runebow.js |  |
 | `second_sight` | Second Sight | reaction | classes/lifeseer.js | Unraveler's Eye |
@@ -343,11 +351,13 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `earthen_footing` | Earthen Footing | support | classes/stoneshaper.js |  |
 | `farsight` | Farsight | support | items/abilities.js | Duelist's Silks, Hawkeye Visor |
 | `field_command` | Field Command | support | classes/warlord.js | Warlord's Banner |
+| `gale_arrows` | Gale Arrows | support | items/abilities.js | Gale Longbow |
 | `glamour` | Glamour | support | classes/illusionist.js |  |
 | `grave_legion` | Grave Legion | support | classes/gravewarden.js |  |
 | `relic_high_ground` | Hunter's Perch | support | relics.js |  |
 | `initiative` | Initiative | support | classes/tactician.js |  |
 | `iron_discipline` | Iron Discipline | support | classes/marshal.js |  |
+| `iron_footing` | Iron Footing | support | items/abilities.js | Ironshod Boots |
 | `iron_will` | Iron Will | support | classes/warden.js | Ward of the Sentinel |
 | `lasting_images` | Lasting Images | support | classes/mirage_oracle.js |  |
 | `relic_lifesteal` | Leech Fang | support | relics.js |  |
@@ -357,9 +367,11 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `potent_brews` | Potent Brews | support | classes/alchemist.js |  |
 | `providence` | Providence | support | classes/lifeseer.js |  |
 | `jp_boost` | Quick Study | support | items/abilities.js | Scholar's Spectacles |
+| `rams_horn` | Ram's Horn | support | items/abilities.js | Ram's Horn Maul |
 | `regen_aura` | Regen Aura | support | classes/worldsinger.js | Worldroot Mail |
 | `rune_edge` | Rune Edge | support | classes/spellblade.js | World Piercer |
 | `seismic_power` | Seismic Power | support | classes/earthshaker.js |  |
+| `siege_force` | Siege Force | support | items/abilities.js | Siege Maul |
 | `enemy_slippery` | Slippery | support | enemies/realm.js |  |
 | `relic_smelling_salts` | Smelling Salts | support | relics.js |  |
 | `soul_harvest` | Soul Harvest | support | classes/gravecaller.js |  |
@@ -368,6 +380,7 @@ An item's `grants` takes action abilities (they join the wearer's skill list); `
 | `enemy_spore_aura` | Spore Aura | support | enemies/realm.js |  |
 | `steady_hands` | Steady Hands | support | classes/field_surgeon.js |  |
 | `swiftcast` | Swiftcast | support | classes/seer.js | Dimensional Orb |
+| `thunder_bolts` | Thunder Bolts | support | items/abilities.js | Thunder Crossbow |
 | `unbreakable` | Unbreakable | support | classes/bastion.js |  |
 | `affix_undying` | Undying | support | affixes.js |  |
 | `enemy_unhushed` | Unhushed | support | enemies/realm.js |  |
@@ -422,17 +435,19 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `swapPlaces` | bool | The user and the target trade places. |
 | `shove` | number | Tiles a damaging hit shoves the target (negative: pulls it closer). Into a pit, it falls out of the battle; into a wall, it takes extra damage (forced-move.js). |
 | `shoveFrom` | `user` / `center` | Shove away from the user (default) or from the centre of the area. |
-| `terrainEffect` | { setType, raise, affectTiles } | Reshapes the tiles in the area. |
+| `terrainEffect` | { setType, raise, lower, affectTiles, turns } | Reshapes the tiles in the area, after the hits land. |
 | `terrainEffect.setType` | material key | Material the tiles become. |
-| `terrainEffect.raise` | number | Blocks stacked on top. |
-| `terrainEffect.affectTiles` | `all` / `passable` / `impassable` | Which tiles are changed. Default all. |
+| `terrainEffect.raise` | number | Blocks stacked on top. Never on a tile someone stands on. |
+| `terrainEffect.lower` | number | Blocks removed from the top first (walls crumble, ground sinks and whoever stands there drops with it). Never the ground layer or a bridge, so it opens no pits. |
+| `terrainEffect.affectTiles` | `all` / `passable` / `impassable` / `walls` | Which tiles are changed. Default all. |
+| `terrainEffect.turns` | number | The change crumbles back at the start of the caster's turn this many turns on, or once the caster is down. Absent: it lasts the battle. |
 | `corpseEffect` | `raise` / `burst` / `ward` | What a corpse-targeting ability does. |
 | `corpseCount` | number | Bodies raised at once (corpseEffect raise). |
 | `isSummon` | bool | Targets an empty tile and places a new allied unit there. |
 | `summonJob` | job key | The creature summoned. |
 | `summonName` | string | Its name. |
 | `summonCount` | number | How many appear at once. |
-| `summonLimit` | number | Cannot be cast while the user has this many of its creatures standing. |
+| `summonLimit` | number | Cannot be cast while the user has this many standing from this skill (each skill counts on its own; its ranks are one skill). Also for corpse raises. A cast that calls several only fills the room left. |
 | `summonMods` | { maxHp, maxMp, atk, def, mat, mdf, spd, move, eva, crit } → number | Flat stat changes for the summoned creature. |
 | `summonScale` | number | The summoned creature's HP, ATK and MAT times this (only summons, not wild ones of its kind). |
 | `summonLure` | number | How much enemies want to attack the summon: -0.5 halves it, +1 doubles it. |
@@ -493,7 +508,9 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `statusDurationBonus` | number | Extra turns on statuses you inflict. |
 | `shoveImmune` | bool | Shoves and pulls never move you. |
 | `noFallDamage` | bool | Long drops from a shove don't hurt you. |
-| `attackShove` | number | Your single-target melee physical hits shove the target this many tiles. |
+| `attackShove` | number | Your single-target melee physical hits shove the target this many tiles (negative: pull). |
+| `attackShoveChance` | number | 0-1 chance attackShove goes off on a hit. Default 1. |
+| `attackShoveRanged` | bool | attackShove also goes off on single-target physical hits from range (bows). |
 | `surviveLethal` | bool | Starts every battle with Undying: the first killing blow leaves you at 1 HP. |
 | `chargeMult` | number | Charge time multiplier. |
 | `xpMult` | number | XP multiplier after a won battle. |
@@ -582,6 +599,8 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `battleStart[].chance` | number | 0-1 chance. |
 | `inert` | bool | Summons: never acts (Mirror Image's copies). |
 | `lure` | number | Summons: how strongly enemies prefer to attack it. |
+| `mirrorCopy` | bool | Summons: a copy of its summoner (Mirror Image, Hall of Mirrors). Breaking one sets off its summoner's decoyDown reactions (Shattered Image). |
+| `breakText` | string | Inert summons: what the log says after its name when it is destroyed. Default "shatters!". |
 
 ### Item (items/<slot>.js)
 
@@ -868,13 +887,14 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | `summoned_wisp` | 22 | 3 | 12 | 9 | soul_drain, dream_veil | 0 |
 | `summoned_thorn_beast` | 46 | 7 | 12 | 7 | attack, thorn_volley | 0 |
 | `summoned_boar` | 48 | 13 | 1 | 9 | attack, boar_charge | 0 |
+| `stitched_dummy` | 44 | 0 | 0 | 1 | attack | 0 |
 | `bandit_cutthroat` | 32 | 12 | 2 | 12 | attack, cutthroat_stab | 2 |
 | `spore_mother` | 50 | 5 | 10 | 6 | attack, mending_spores, spore_burst | 1 |
 | `prism_golem` | 62 | 12 | 2 | 5 | attack, shield_bash | 1 |
 | `living_tome` | 30 | 3 | 12 | 9 | shadow_bolt, mute | 1 |
-| `abyssal_leech` | 46 | 13 | 2 | 9 | attack | 1 |
+| `abyssal_leech` | 46 | 13 | 2 | 9 | attack, abyssal_grasp | 1 |
 | `void_martyr` | 38 | 10 | 10 | 8 | attack, shadow_bolt | 1 |
-| `palace_shieldbearer` | 70 | 11 | 2 | 6 | attack, shield_bash | 2 |
+| `palace_shieldbearer` | 70 | 11 | 2 | 6 | attack, shield_shove | 2 |
 | `echo_mimic` | 50 | 14 | 8 | 10 | attack, void_strike | 1 |
 
 ### Relics
@@ -935,4 +955,4 @@ Every field each kind of content may have. `validate.js` rejects anything else.
 | Hulking | 1, 2, 3, 4 | +40% max HP and +2 DEF, but -1 SPD. |
 | Splitting | 2, 3, 4 | When knocked out, it breaks into two weaker copies of itself (35% of its max HP, 70% of its power) that fight on. |
 
-Items: 241. Abilities: 248. Events: 67 (49 realm events).
+Items: 257. Abilities: 261. Events: 67 (49 realm events).

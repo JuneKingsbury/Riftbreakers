@@ -38,7 +38,7 @@ export const job = {
 
 export const abilities = {
     hall_of_mirrors: {
-        extends: 'mirror_image', name: 'Hall of Mirrors', range: 3, mpCost: 20, summonCount: 2,
+        extends: 'mirror_image', name: 'Hall of Mirrors', range: 3, mpCost: 20, summonCount: 2, summonLimit: 2,
         desc: 'Conjures two copies of yourself at once. Enemies would rather strike them than you.',
     },
 

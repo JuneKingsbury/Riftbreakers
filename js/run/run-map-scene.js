@@ -17,6 +17,7 @@ import { CHAINS } from './data/realms.js';
 import { SCOUTING } from './data/encounters.js';
 import { recordDailyResult } from './daily.js';
 import { loadProfile, saveProfile, recordRun, noteItems, noteBosses, claimCollectionRewards, noteEndlessDepth, CHALLENGES } from './profile.js';
+import { pressureLines, heatMultiplier } from './pressure.js';
 import { loadPlans } from './skill-plans.js';
 import { ABILITIES } from '../tactical/data-registry.js';
 import { Modal, Toast, confirmDialog, anyModalOpen, relicIconHtml, BTN, BTN_GOOD, BTN_DANGER, GLOW, RARITY_COLOR, NODE_INFO, FONT, esc, jobLabel, hpBar, portraitHtml, drawSprites } from './ui-kit.js';
@@ -464,9 +465,20 @@ export class RunMapScene {
     }
 
     // The run's challenge, if it took one (Feats > Challenges), so its rule stays in view.
+    // The run's challenge, its Rift Pressure and rules switched on for fun, and its run code.
     _challengeHtml() {
-        const c = CHALLENGES[this.run.challenge];
-        return c ? `<div style="color:#c9a;font-size:10px;line-height:1.4;margin-top:4px;">⚑ Challenge: ${esc(c.name)}. ${esc(c.desc)}</div>` : '';
+        const run = this.run;
+        const c = CHALLENGES[run.challenge];
+        let html = c ? `<div style="color:#c9a;font-size:10px;line-height:1.4;margin-top:4px;">⚑ Challenge: ${esc(c.name)}. ${esc(c.desc)}</div>` : '';
+        const lines = pressureLines(run.pressure);
+        if (lines.length) {
+            html += `<div style="color:#f96;font-size:10px;line-height:1.4;margin-top:4px;">🔥 Rift Pressure ${run.heat} (score ×${heatMultiplier(run.heat)}): ${lines.map(esc).join(' · ')}</div>`;
+        }
+        const rules = run.pressure.rules.filter(r => r !== run.challenge && CHALLENGES[r]);
+        if (rules.length) html += `<div style="color:#c9a;font-size:10px;line-height:1.4;margin-top:4px;">Rules: ${rules.map(r => esc(CHALLENGES[r].name)).join(', ')}</div>`;
+        if (run.options?.fromCode) html += `<div style="color:#8ab;font-size:10px;margin-top:4px;">Replayed from a run code: just for fun.</div>`;
+        if (run.code) html += `<div style="color:#778;font-size:10px;margin-top:4px;">Run code: <span style="color:#bcd;font-family:monospace;user-select:all;">${esc(run.code)}</span></div>`;
+        return html;
     }
 
     // The current realm's lore. Landscape shows it at the top of the sidebar; the portrait top

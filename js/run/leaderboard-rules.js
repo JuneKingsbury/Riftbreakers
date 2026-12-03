@@ -2,17 +2,22 @@
 // stores entries (cloudflare-worker/riftbreak-api.js), so both check the same rules. No imports:
 // the Worker bundles this file on its own.
 //
-// An entry: { id, name, score, date, startPartySize, tier, battles, floors, elites, bosses,
+// An entry: { id, name, score, date, startPartySize, heat, battles, floors, elites, bosses,
 //             realms: [string], party: [{ job, origin, level }], daily? }
 // `daily` (an Eastern Time date, 'YYYY-MM-DD', DAILY_TIME_ZONE) marks a daily run (daily.js), which goes on that day's own
 // leaderboard instead of the all-time one.
 
 export const NAME_MAX = 20;
 export const MAX_PARTY_SIZE = 6;
-// The most a single battle can score: a boss (500) at ×2 speed with a solo start (×2) at
-// Rift Tier VI (×3, RIFT_TIER_SCORE in score.js). The Worker checks it against a run's average
-// over its battles, so it only needs to change when the top tier's multiplier does.
-export const MAX_POINTS_PER_BATTLE = 6000;
+// The most Rift Pressure points a run can have (MAX_HEAT in pressure.js; a test keeps them equal).
+export const MAX_ENTRY_HEAT = 33;
+// The most a single battle can score: a boss (500) at ×2 speed with a solo start (×2) at full
+// Rift Pressure (×4.3: +10% a point). The Worker checks it against a run's average over its
+// battles, so it only needs to change when the top multiplier does.
+export const MAX_POINTS_PER_BATTLE = 8600;
+// Entries from game versions before Rift Pressure send their Rift Tier (0-6) instead: the
+// points each tier stands for (pressureFromTier in pressure.js).
+export const TIER_HEAT = [0, 4, 5, 7, 12, 17, 20];
 
 // How many days after its own a daily run can still be submitted, so a run finished just
 // after the midnight reset still counts for the day it was started.
@@ -107,13 +112,15 @@ export function validateEntry(e) {
     if (typeof e.id !== 'string' || !ID_RE.test(e.id)) return { error: 'Bad run id.' };
     const problem = nameProblem(e.name);
     if (problem) return { error: problem };
-    for (const [k, lo, hi] of [['score', 0, 10_000_000], ['startPartySize', 1, 3], ['tier', 0, 9],
+    const heat = e.heat ?? TIER_HEAT[e.tier];
+    if (!int(heat, 0, MAX_ENTRY_HEAT)) return { error: 'Bad Rift Pressure.' };
+    for (const [k, lo, hi] of [['score', 0, 10_000_000], ['startPartySize', 1, 3],
         ['battles', 1, 500], ['floors', 0, 500], ['elites', 0, 500], ['bosses', 0, 50]]) {
         if (!int(e[k], lo, hi)) return { error: `Bad ${k}.` };
     }
     if (e.score > e.battles * MAX_POINTS_PER_BATTLE) return { error: 'That score is higher than the battles allow.' };
-    // Daily runs all start the same way: three members, no Rift Tier.
-    if (e.daily != null && (!isDailyDate(e.daily) || e.tier !== 0 || e.startPartySize !== 3)) return { error: 'Bad daily run.' };
+    // Daily runs all start the same way: three members, no Rift Pressure.
+    if (e.daily != null && (!isDailyDate(e.daily) || heat !== 0 || e.startPartySize !== 3)) return { error: 'Bad daily run.' };
     const date = new Date(e.date);
     if (typeof e.date !== 'string' || Number.isNaN(date.getTime())) return { error: 'Bad date.' };
     if (!Array.isArray(e.realms) || e.realms.length > 5 || !e.realms.every(r => typeof r === 'string' && KEY_RE.test(r))) return { error: 'Bad realms.' };
@@ -128,7 +135,7 @@ export function validateEntry(e) {
     return {
         entry: {
             id: e.id, name: cleanName(e.name), score: e.score, date: date.toISOString(),
-            startPartySize: e.startPartySize, tier: e.tier, battles: e.battles, floors: e.floors,
+            startPartySize: e.startPartySize, heat, battles: e.battles, floors: e.floors,
             elites: e.elites, bosses: e.bosses, realms: [...e.realms], party,
             ...(e.daily != null ? { daily: e.daily } : {}),
         },

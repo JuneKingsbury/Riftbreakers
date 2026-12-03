@@ -1,6 +1,6 @@
 // Daily runs: one run a day that every player shares. The day is the Eastern Time date (DAILY_TIME_ZONE in
 // leaderboard-rules.js), so it changes at the same moment everywhere, and everything about the run comes from that date: the seed, the
-// three starting classes, and the rules (a fresh profile's, with no unlocks or Rift Tier, so
+// three starting classes, and the rules (a fresh profile's, with no unlocks or Rift Pressure, so
 // one player's unlocks can't change the run's rolls). Each device gets one attempt a day: the
 // attempt counts as soon as the run starts. Finished daily runs go on that day's own leaderboard
 // (leaderboard.js, the Worker's /daily endpoint).
@@ -52,7 +52,7 @@ export function dailyLabel(date) {
 export function createDailyRun(date) {
     return RunState.create({
         jobs: dailyJobs(date),
-        options: { ...runOptions(null), tier: 0, challenge: null, daily: date },
+        options: { ...runOptions(null), pressure: null, challenge: null, daily: date },
         seed: dailySeed(date),
     });
 }

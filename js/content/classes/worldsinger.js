@@ -105,6 +105,7 @@ export const abilities = {
         isSummon: true,
         summonJob: 'summoned_thorn_beast',
         summonName: 'Thorn Beast',
+        summonLimit: 2,
         element: 'nature',
         animType: 'cast',
         projectileColor: '#449922',

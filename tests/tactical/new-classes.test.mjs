@@ -346,6 +346,22 @@ test('Shattered Image slows whoever breaks a copy', () => {
     assert.ok(foe.status.includes('slow'));
 });
 
+test('Shattered Image ignores a Stitched Poppet dummy: it isn\'t a mirror copy', () => {
+    // GIVEN: an Oracle with Shattered Image who has stitched a dummy, beside a hard-hitting enemy
+    const oracle = mk('Oracle', 'mirage_oracle', 'player', 2, 3, { abilities: ['stitch_dummy'], reaction: 'shattered_image', mp: 99, maxMp: 99 });
+    const foe = mk('Foe', 'orc_captain', 'enemy', 4, 3, { atk: 200 });
+    const battle = new TacticalBattle(map, [oracle, foe]);
+    battle.applyEnemyAbility(oracle, 'stitch_dummy', 3, 3);
+    const dummy = battle.units.find(u => u.job === 'stitched_dummy');
+
+    // WHEN: the enemy breaks it
+    withRandom(0.5, () => battle.applyEnemyAbility(foe, 'attack', 3, 3));
+
+    // THEN: the dummy is gone, and the enemy wasn't slowed
+    assert.ok(dummy.status.includes('dead'), 'broken');
+    assert.ok(!foe.status.includes('slow'));
+});
+
 // ---- Supports and damage modifiers ------------------------------------------------------
 
 test('Field Command gives the whole party a head start, and the best of several counts once', () => {
@@ -444,7 +460,7 @@ test('a Beastcaller has one wolf out at a time, and can call another once it fal
     const foe = mk('Gob', 'goblin', 'enemy', 12, 3);
     const battle = new TacticalBattle(map, [caller, foe]);
     assert.ok(canUse(caller, 'call_wolf'));
-    battle._resolveSummon(caller, ABILITIES.call_wolf, 3, 3);
+    battle._resolveSummon(caller, ABILITIES.call_wolf, 3, 3, null, 'call_wolf');
     const wolf = battle.units.find(u => u.job === 'summoned_wolf');
     assert.ok(wolf, 'a wolf answers');
     assert.ok(summonCapped(caller, 'call_wolf') && !canUse(caller, 'call_wolf'), 'no second wolf while the first stands');
@@ -454,4 +470,96 @@ test('a Beastcaller has one wolf out at a time, and can call another once it fal
     assert.equal(wolf.spd, JOB_STATS.summoned_wolf.spd - 6, 'Call Wolf slows its wolf');
     assert.equal(wolf.maxHp, JOB_STATS.summoned_wolf.maxHp, 'its other stats are a summoned wolf\'s');
     assert.ok(ABILITIES.call_wolf.mpCost >= 24);
+});
+
+test('a summon cap counts each skill on its own, whatever it calls; a skill\'s ranks are one skill', async () => {
+    const { summonCapped } = await import('../../js/tactical/abilities.js');
+    // GIVEN: an Oracle whose two copy skills both have a cap of two, and a Beastcaller with a
+    // Call of the Pack wolf already out
+    const capped = (key) => ({ ...ABILITIES[key], summonLimit: 2 });
+    const saved = { mi: ABILITIES.mirror_image, hm: ABILITIES.hall_of_mirrors, mi2: ABILITIES['mirror_image@2'] };
+    ABILITIES.mirror_image = capped('mirror_image');
+    ABILITIES.hall_of_mirrors = capped('hall_of_mirrors');
+    if (saved.mi2) ABILITIES['mirror_image@2'] = { ...saved.mi2, summonLimit: 2 };
+    try {
+        const oracle = mk('Ora', 'mirage_oracle', 'player', 2, 3, { mp: 999, maxMp: 999 });
+        const caller = mk('Bea', 'beastcaller', 'player', 2, 1, { mp: 999, maxMp: 999 });
+        const battle = new TacticalBattle(map, [oracle, caller, mk('Gob', 'goblin', 'enemy', 12, 3)]);
+
+        // WHEN: Hall of Mirrors makes its two copies
+        battle._resolveSummon(oracle, ABILITIES.hall_of_mirrors, 4, 3, null, 'hall_of_mirrors');
+
+        // THEN: Hall of Mirrors is capped, but Mirror Image's own count is still empty
+        assert.equal(battle.units.filter(u => u.job === 'decoy').length, 2);
+        assert.ok(summonCapped(oracle, 'hall_of_mirrors'));
+        assert.ok(!summonCapped(oracle, 'mirror_image'), 'separate from Hall of Mirrors');
+
+        // ...and two Mirror Images, one cast at rank II, fill Mirror Image's cap together
+        battle._resolveSummon(oracle, ABILITIES.mirror_image, 2, 5, null, 'mirror_image');
+        assert.ok(!summonCapped(oracle, 'mirror_image'));
+        battle._resolveSummon(oracle, ABILITIES['mirror_image@2'] ?? ABILITIES.mirror_image, 2, 6, null, 'mirror_image@2');
+        assert.ok(summonCapped(oracle, 'mirror_image') && summonCapped(oracle, 'mirror_image@2'), 'ranks share a count');
+
+        // AND: Call of the Pack's wolf doesn't stop Call Wolf
+        battle._resolveSummon(caller, { summonJob: 'summoned_wolf', summonName: 'Wolf' }, 3, 1, null, 'call_of_the_pack');
+        assert.ok(!summonCapped(caller, 'call_wolf'));
+    } finally {
+        ABILITIES.mirror_image = saved.mi;
+        ABILITIES.hall_of_mirrors = saved.hm;
+        if (saved.mi2) ABILITIES['mirror_image@2'] = saved.mi2;
+    }
+});
+
+// ---- Summon caps (summonLimit, counted per skill) ----
+
+test('summon caps: one Mirror Image, two Hall of Mirrors copies, two wisps, two thorn beasts', () => {
+    // These are design numbers: a change here is a deliberate rebalance.
+    const caps = { mirror_image: 1, hall_of_mirrors: 2, raise_dead: 1, mass_raise: 2, call_wisp: 2, call_thorn_beast: 2, call_wolf: 1, stitch_dummy: 1 };
+    for (const [k, n] of Object.entries(caps)) {
+        for (const r of [k, `${k}@2`, `${k}@3`]) if (ABILITIES[r]) assert.equal(ABILITIES[r].summonLimit, n, r);
+    }
+});
+
+test('a multi-summon only fills the room left: Hall of Mirrors with one copy out adds just one more', async () => {
+    const { summonCapped } = await import('../../js/tactical/abilities.js');
+    const oracle = mk('Ora', 'mirage_oracle', 'player', 2, 3, { abilities: ['hall_of_mirrors'], mp: 999, maxMp: 999 });
+    const battle = new TacticalBattle(map, [oracle, mk('Gob', 'goblin', 'enemy', 12, 3)]);
+    battle.applyEnemyAbility(oracle, 'hall_of_mirrors', 4, 3);
+    const copies = () => battle.units.filter(u => u.job === 'decoy' && u.hp > 0);
+    assert.equal(copies().length, 2);
+    assert.ok(summonCapped(oracle, 'hall_of_mirrors'));
+    knockOut(copies()[0]);
+    assert.ok(!summonCapped(oracle, 'hall_of_mirrors'));
+    battle.applyEnemyAbility(oracle, 'hall_of_mirrors', 4, 5);
+    assert.equal(copies().length, 2, 'one more, not two');
+});
+
+test('corpse raises are capped too: one Raise Dead skeleton, and Mass Raise raises only what fits', async () => {
+    const { summonCapped } = await import('../../js/tactical/abilities.js');
+    const { canUse } = await import('../../js/tactical/ai/queries.js');
+    // GIVEN: a Gravewarden with both raises, and five fallen enemies in a row
+    const gw = mk('Grave', 'gravewarden', 'player', 1, 3, { abilities: ['raise_dead', 'mass_raise'], mp: 999, maxMp: 999 });
+    const bodies = [3, 4, 6, 7, 9].map(x => Object.assign(mk(`B${x}`, 'goblin', 'enemy', x, 3), { hp: 0, status: ['unconscious'] }));
+    const battle = new TacticalBattle(map, [gw, ...bodies, mk('Gob', 'goblin', 'enemy', 12, 3)]);
+    const raisedBy = (key) => (gw.summoned?.[key] ?? []).filter(u => u.hp > 0);
+    const lying = () => bodies.filter(b => b.status.includes('unconscious')).length;
+
+    // WHEN: Raise Dead raises one
+    battle._resolveCorpse(gw, 'raise_dead', 9, 3, 0);
+    // THEN: it can't raise a second while that one stands
+    assert.equal(raisedBy('raise_dead').length, 1);
+    assert.ok(summonCapped(gw, 'raise_dead') && !canUse(gw, 'raise_dead'));
+
+    // WHEN: Mass Raise goes off over two bodies
+    battle._resolveCorpse(gw, 'mass_raise', 3, 3, 0);
+    // THEN: both rise, which fills its own cap of two (Raise Dead's skeleton doesn't count)
+    assert.equal(raisedBy('mass_raise').length, 2);
+    assert.ok(summonCapped(gw, 'mass_raise'));
+
+    // WHEN: one of them falls, and Mass Raise goes off over two more bodies
+    knockOut(raisedBy('mass_raise')[0]);
+    battle._resolveCorpse(gw, 'mass_raise', 6, 3, 0);
+    // THEN: only one rises, and the other body is left for later
+    assert.equal(raisedBy('mass_raise').length, 2);
+    assert.equal(lying(), 1);
 });

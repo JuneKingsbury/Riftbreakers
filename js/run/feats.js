@@ -7,10 +7,12 @@ import { EQUIPMENT, EQUIP_FIELDS } from '../tactical/data/equipment.js';
 import { ITEM_RARITIES } from '../content/vocab.js';
 import { REALMS, ACT_REALMS } from './data/realms.js';
 import { ENCOUNTERS } from './data/encounters.js';
-import { loadProfile, saveProfile, claimCollectionRewards, BEST_RUNS, BOSS_IDS, COLLECTION_REWARDS, RIFT_TIERS, CHALLENGES } from './profile.js';
+import { loadProfile, saveProfile, claimCollectionRewards, BEST_RUNS, BOSS_IDS, COLLECTION_REWARDS, CHALLENGES } from './profile.js';
+import { itemName } from '../tactical/data/equipment.js';
+import { heatMultiplier } from './pressure.js';
 import { SCORE_TIP } from './score.js';
 import { canSubmit, submitRun, fetchLeaderboard, savedName, runResult } from './leaderboard.js';
-import { NAME_MAX, nameProblem } from './leaderboard-rules.js';
+import { NAME_MAX, nameProblem, TIER_HEAT } from './leaderboard-rules.js';
 import { dailyLabel } from './daily.js';
 import { barHtml } from '../ui/bar-fx.js';
 import {
@@ -48,15 +50,22 @@ export function percent(have, total) {
     return total ? Math.floor((have / total) * 100) : 0;
 }
 
-// 'Challenge: Empty Purse · Solo start · Tier II: Rift Tax', or '' for a standard run.
+// 'Challenge: Empty Purse · Solo start · Rift Pressure 12 (score ×2.2)', or '' for a standard run.
 function modeText(w) {
     const parts = [];
     if (w.daily) parts.push(`Daily run · ${dailyLabel(w.daily)}`);
     if (CHALLENGES[w.challenge]) parts.push(`Challenge: ${CHALLENGES[w.challenge].name}`);
     if (w.startPartySize === 1) parts.push('Solo start (score ×2)');
     else if (w.startPartySize === 2) parts.push('Duo start (score ×1.5)');
-    if (w.tier > 0) parts.push(RIFT_TIERS[w.tier]?.name ?? `Tier ${w.tier}`);
+    // Leaderboard entries from before Rift Pressure carry their Rift Tier instead.
+    const heat = w.heat ?? TIER_HEAT[w.tier] ?? 0;
+    if (heat > 0) parts.push(`Rift Pressure ${heat} (score ×${heatMultiplier(heat)})`);
     return parts.join(' · ');
+}
+
+// A run's code (run-code.js), selectable so it can be copied and shared.
+function codeHtml(code) {
+    return `<div style="color:#778;font-size:10px;margin-top:4px;">Run code: <span style="color:#bcd;font-family:monospace;user-select:all;">${esc(code)}</span></div>`;
 }
 
 function when(iso) {
@@ -186,6 +195,7 @@ export function showFeats(skinManager = globalThis._sharedSkinManager, onClose, 
                 ${realms ? `<div style="color:#99a;font-size:10px;margin:2px 0 6px;">${esc(realms)}</div>` : ''}
                 ${partyHtml(w)}`;
             html += `<div style="color:#889;font-size:10px;">${w.floors} floors · ${w.battles} battles · ${w.elites} elites · ${w.bosses} bosses · ${w.relics} relics · +${w.renown} renown</div>`;
+            if (w.code) html += codeHtml(w.code);
             html += submitHtml(w);
             html += `</div>`;
         });
@@ -198,7 +208,8 @@ export function showFeats(skinManager = globalThis._sharedSkinManager, onClose, 
         const won = ids.filter(id => profile.challenges[id]).length;
         let html = `<div style="margin-top:10px;font-size:11px;color:#ccd;">Challenges won: <b style="color:#c9f;">${won} of ${ids.length}</b></div>
             ${bar(won, ids.length, '#a6d')}
-            <div style="color:#778;font-size:10px;margin:4px 0 8px;line-height:1.5;">A challenge run has one extra rule, at any Rift Tier and party size. It earns renown as usual but can't go on the online leaderboard.</div>`;
+            <div style="color:#778;font-size:10px;margin:4px 0 8px;line-height:1.5;">A challenge run plays by one fixed rule, with no Rift Pressure. It earns renown as usual but can't go on the online leaderboard.
+            Win one to add its reward to the loot pool for every run after, and to switch its rule on in any run for fun.</div>`;
         for (const id of ids) {
             const c = CHALLENGES[id], rec = profile.challenges[id];
             const w = rec?.first;
@@ -208,6 +219,7 @@ export function showFeats(skinManager = globalThis._sharedSkinManager, onClose, 
                     <div style="flex:1;min-width:0;">
                         <div style="color:${w ? '#eed' : '#bbc'};font-weight:bold;">${esc(c.name)}</div>
                         <div style="color:#99a;font-size:10px;line-height:1.4;">${esc(c.desc)}</div>
+                        <div style="color:${w ? '#c9a' : '#667'};font-size:10px;margin-top:2px;">Reward: ${esc(itemName(c.reward))}${w ? ' (in the loot pool)' : ''}</div>
                     </div>
                     ${onStartChallenge ? `<button data-start-challenge="${id}" style="${BTN_SM}background:#1a1028;border:1px solid #a7c;color:#daf;white-space:nowrap;">${w ? 'Play again' : 'Start'}</button>` : ''}
                 </div>`;
@@ -219,6 +231,7 @@ export function showFeats(skinManager = globalThis._sharedSkinManager, onClose, 
                     ${realms ? `<div style="color:#99a;font-size:10px;margin:2px 0 4px;">${esc(realms)}</div>` : ''}
                     ${partyHtml(w)}
                     <div style="color:#889;font-size:10px;">${w.score} score · ${w.battles} battles · ${w.elites} elites · ${w.bosses} bosses · ${w.relics} relics</div>
+                    ${w.code ? codeHtml(w.code) : ''}
                 </div>`;
             }
             html += `</div>`;

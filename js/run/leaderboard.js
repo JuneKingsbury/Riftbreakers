@@ -19,7 +19,7 @@ export function savedName(storage = defaultStorage()) {
 export function entryFromRun(run, name) {
     return {
         id: run.id, name: cleanName(name), score: run.score, date: run.date,
-        startPartySize: run.startPartySize ?? 3, tier: run.tier ?? 0,
+        startPartySize: run.startPartySize ?? 3, heat: run.heat ?? 0,
         battles: run.battles, floors: run.floors, elites: run.elites, bosses: run.bosses,
         realms: run.realms ?? [],
         party: run.party.map(m => ({ job: m.job, origin: m.origin ?? null, level: m.level })),
@@ -40,11 +40,12 @@ export function runResult(entry) {
 
 /**
  * Whether a remembered run can go on the leaderboard (scored, with an id, not yet sent). Challenge
- * runs can't: leaderboard entries don't record a challenge. A daily run can until its day's
- * leaderboard closes (dailyOpen).
+ * runs can't (leaderboard entries don't record a challenge), nor runs started from a run code
+ * (anyone could replay a known good seed). A daily run can until its day's leaderboard closes
+ * (dailyOpen).
  */
 export function canSubmit(run, nowMs = Date.now()) {
-    return !!run?.id && run.score > 0 && !run.submitted && !run.challenge && (!run.daily || dailyOpen(run.daily, nowMs));
+    return !!run?.id && run.score > 0 && !run.submitted && !run.challenge && !run.fromCode && (!run.daily || dailyOpen(run.daily, nowMs));
 }
 
 async function api(path, opts = {}, fetchImpl = globalThis.fetch) {

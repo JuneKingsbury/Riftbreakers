@@ -59,8 +59,8 @@ export const abilities = {
         name: 'Grasping Stone', type: 'magic', range: 3, aoe: 1, requiresLos: false, mpCost: 18, actionCost: 50,
         targetType: 'enemy', basePower: 0.6, element: 'earth', animType: 'cast',
         projectileColor: '#998866', chargeTime: 35,
-        applyStatus: 'slow', statusDuration: 2,
-        desc: 'Stone hands rise from the ground and seize everyone in the area. Damages each enemy and slows them for {turns}.',
+        applyStatus: 'slow', statusDuration: 2, shove: -1, shoveFrom: 'center',
+        desc: 'Stone hands rise from the ground and seize everyone in the area. Damages each enemy, drags them a tile toward the centre and slows them for {turns}.',
     },
 
     mana_shell: {

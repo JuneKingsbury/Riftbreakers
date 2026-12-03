@@ -1,5 +1,5 @@
 import { computeMoveRange, computeAoeArea, ABILITIES, NEGATIVE_STATUSES, summonCapped, supportOf } from './abilities.js';
-import { predictShove, edgeRisk } from './forced-move.js';
+import { predictShove, edgeRisk, hitShove } from './forced-move.js';
 import { JOB_STATS } from './data-registry.js';
 import { isDead, isConscious, isUnconscious, faceToward } from './units.js';
 import { hasLineOfSight, columnCells, posKey, parseKey } from './battle-map.js';
@@ -145,11 +145,15 @@ function scoreAction(unit, abilityKey, targetUnit, from, battle, opponents) {
     let score = estDmg;
 
     // Kill opportunity: biggest tactical priority. A shove into a pit counts as one.
-    const shoveDist = ab.shove ?? ((ab.type === 'physical' && (ab.range ?? 1) <= 1 && !(ab.aoe > 0)) ? supportOf(unit)?.attackShove ?? 0 : 0);
-    const push = shoveDist ? predictShove(battle.map, battle.livingUnits, targetUnit, shoveDist, ab.shoveFrom === 'center' ? targetUnit : from) : null;
-    if (estDmg >= targetUnit.hp || push?.fell) score = Math.max(score, targetUnit.hp) * 3.0;
-    else if (push?.drop >= 2) score *= 1.3;
-    else if (push?.slam) score *= 1.15;
+    // A shove from gear may only have a chance, so it counts for that share of its worth.
+    const hit = hitShove(unit, ab);
+    const push = hit ? predictShove(battle.map, battle.livingUnits, targetUnit, hit.dist, ab.shoveFrom === 'center' ? targetUnit : from) : null;
+    const odds = hit?.chance ?? 0;
+    const killScore = Math.max(score, targetUnit.hp) * 3.0;
+    if (estDmg >= targetUnit.hp) score = killScore;
+    else if (push?.fell) score += (killScore - score) * odds;
+    else if (push?.drop >= 2) score *= 1 + 0.3 * odds;
+    else if (push?.slam) score *= 1 + 0.15 * odds;
 
     // Prefer finishing off near-dead targets even without a kill (finish-off pressure).
     const hpRatio = targetUnit.hp / targetUnit.maxHp;

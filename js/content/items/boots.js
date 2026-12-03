@@ -21,4 +21,9 @@ export const items = {
     thornstep_boots:      { name: 'Thornstep Boots',       slot: 'boots',  type: 'boots',  def:  2, maxHp: 8, rarity: 'uncommon', grantsPassive: ['take_root'] },
     frostbound_greaves:   { name: 'Frostbound Greaves',    slot: 'boots',  type: 'boots',  def:  4, mdf:  4, maxHp: 10, rarity: 'rare' },
     riftwalker_boots:     { name: 'Riftwalker Boots',      slot: 'boots',  type: 'boots',  move: 1, eva:  6, rarity: 'rare' },
+
+    ironshod_boots:       { name: 'Ironshod Boots',        slot: 'boots',  type: 'boots',  def:  3, maxHp: 6, spd: -1, rarity: 'uncommon', grantsPassive: ['iron_footing'] },
+
+    // Challenge reward (No Rest for the Weary): found only once it is won.
+    tireless_treads:      { name: 'Tireless Treads',       slot: 'boots',  type: 'boots',  spd:  2, def:  2, maxHp: 8, rarity: 'rare', featOnly: true, grantsPassive: ['restorative_step'] },
 };

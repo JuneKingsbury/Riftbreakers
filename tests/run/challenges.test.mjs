@@ -12,6 +12,7 @@ import { RELICS } from '../../js/run/data/relics.js';
 import { EVENTS } from '../../js/run/data/events.js';
 import { canSubmit } from '../../js/run/leaderboard.js';
 import { promotionOptions } from '../../js/tactical/loadout.js';
+import { EQUIPMENT } from '../../js/tactical/data/equipment.js';
 
 const JOBS = ['warden', 'evoker', 'runebow'];
 const run = (opts = {}, seed = 5) => RunState.create({ jobs: JOBS, seed, options: { ...runOptions(null), ...opts } });
@@ -141,13 +142,13 @@ const finish = (r, won) => { r.status = won ? 'won' : 'lost'; r.stats.battles = 
 
 test('winning a challenge checks it off with the first winning team, and counts later wins', () => {
     const profile = newProfile();
-    const first = run({ challenge: 'one_choice', tier: 2 });
+    const first = run({ challenge: 'one_choice' });
     finish(first, true);
     recordRun(profile, first, new Date('2026-11-01T00:00:00Z'));
     const rec = profile.challenges.one_choice;
     assert.equal(rec.wins, 1);
     assert.deepEqual(rec.first.party.map(m => m.name), first.party.map(m => m.name));
-    assert.equal(rec.first.tier, 2);
+    assert.equal(rec.first.heat, 0, 'challenge runs play without Rift Pressure');
 
     const again = run({ challenge: 'one_choice' }, 9);
     finish(again, true);
@@ -196,7 +197,12 @@ test('a challenge run is remembered with its challenge but stays off the leaderb
     assert.ok(canSubmit(profile.bestRuns.find(w => !w.challenge)));
 });
 
-test('every challenge has a name and a description', () => {
-    assert.deepEqual(Object.keys(CHALLENGES).sort(), ['no_gold', 'no_promotions', 'one_choice']);
-    for (const c of Object.values(CHALLENGES)) assert.ok(c.name && c.desc);
+test('every challenge has a name, a description and a reward found nowhere else', () => {
+    assert.deepEqual(Object.keys(CHALLENGES).sort(), ['gauntlet', 'lone_wolf', 'no_gold', 'no_promotions', 'no_rest', 'one_choice', 'three_musketeers']);
+    for (const [id, c] of Object.entries(CHALLENGES)) {
+        assert.ok(c.name && c.desc, id);
+        assert.ok(EQUIPMENT[c.reward]?.featOnly, `${id}: its reward is an item only it unlocks`);
+    }
+    assert.equal(new Set(Object.values(CHALLENGES).map(c => c.reward)).size, Object.keys(CHALLENGES).length, 'one reward each');
+    for (const [id, c] of Object.entries(CHALLENGES)) if (c.partySize != null) assert.ok([1, 2, 3].includes(c.partySize), `${id}: a party size a run can start with`);
 });

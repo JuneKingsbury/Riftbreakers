@@ -167,11 +167,11 @@ export const REACTION_TRIGGERS = {
     statusHit: 'The owner was afflicted with a harmful status.',
     allyHit: 'An adjacent ally of the owner was damaged.',
     onDown: 'The owner was knocked out.',
-    decoyDown: 'One of the owner\'s copies (an inert summon) was broken.',
+    decoyDown: 'One of the owner\'s mirror copies (a summon whose job has mirrorCopy) was broken.',
     enemyCharge: 'An enemy within chargeRange started charging a spell.',
 };
-// Terrain an ability's terrainEffect can affect.
-export const TERRAIN_TARGETS = ['all', 'passable', 'impassable'];
+// Terrain an ability's terrainEffect can affect. 'walls' is solid blocks only (no water, lava or pits).
+export const TERRAIN_TARGETS = ['all', 'passable', 'impassable', 'walls'];
 // What a corpse-targeting ability does to the body.
 export const CORPSE_EFFECTS = {
     raise: 'Up to corpseCount bodies rise as summons (summonJob) for the caster.',
@@ -259,16 +259,18 @@ const ABILITY = {
     shoveFrom: oneOf(['user', 'center'], 'Shove away from the user (default) or from the centre of the area.'),
     terrainEffect: obj({
         setType: ref('material', 'Material the tiles become.'),
-        raise: num('Blocks stacked on top.'),
+        raise: num('Blocks stacked on top. Never on a tile someone stands on.'),
+        lower: num('Blocks removed from the top first (walls crumble, ground sinks and whoever stands there drops with it). Never the ground layer or a bridge, so it opens no pits.'),
         affectTiles: oneOf(TERRAIN_TARGETS, 'Which tiles are changed. Default all.'),
-    }, 'Reshapes the tiles in the area.'),
+        turns: num('The change crumbles back at the start of the caster\'s turn this many turns on, or once the caster is down. Absent: it lasts the battle.'),
+    }, 'Reshapes the tiles in the area, after the hits land.'),
     corpseEffect: oneOf(CORPSE_EFFECTS, 'What a corpse-targeting ability does.'),
     corpseCount: num('Bodies raised at once (corpseEffect raise).'),
     isSummon: bool('Targets an empty tile and places a new allied unit there.'),
     summonJob: ref('job', 'The creature summoned.'),
     summonName: str('Its name.'),
     summonCount: num('How many appear at once.'),
-    summonLimit: num('Cannot be cast while the user has this many of its creatures standing.'),
+    summonLimit: num('Cannot be cast while the user has this many standing from this skill (each skill counts on its own; its ranks are one skill). Also for corpse raises. A cast that calls several only fills the room left.'),
     summonMods: statMods(MOD_STATS, 'Flat stat changes for the summoned creature.'),
     summonScale: num('The summoned creature\'s HP, ATK and MAT times this (only summons, not wild ones of its kind).'),
     summonLure: num('How much enemies want to attack the summon: -0.5 halves it, +1 doubles it.'),
@@ -322,7 +324,9 @@ const ABILITY = {
     statusDurationBonus: num('Extra turns on statuses you inflict.'),
     shoveImmune: bool('Shoves and pulls never move you.'),
     noFallDamage: bool('Long drops from a shove don\'t hurt you.'),
-    attackShove: num('Your single-target melee physical hits shove the target this many tiles.'),
+    attackShove: num('Your single-target melee physical hits shove the target this many tiles (negative: pull).'),
+    attackShoveChance: num('0-1 chance attackShove goes off on a hit. Default 1.'),
+    attackShoveRanged: bool('attackShove also goes off on single-target physical hits from range (bows).'),
     surviveLethal: bool('Starts every battle with Undying: the first killing blow leaves you at 1 HP.'),
     chargeMult: num('Charge time multiplier.'),
     xpMult: num('XP multiplier after a won battle.'),
@@ -397,6 +401,8 @@ const JOB = {
     battleStart: list(statusFor, 'Enemies: statuses it starts every battle with (only ones without side effects, e.g. reflect, protect, regen).'),
     inert: bool('Summons: never acts (Mirror Image\'s copies).'),
     lure: num('Summons: how strongly enemies prefer to attack it.'),
+    mirrorCopy: bool('Summons: a copy of its summoner (Mirror Image, Hall of Mirrors). Breaking one sets off its summoner\'s decoyDown reactions (Shattered Image).'),
+    breakText: str('Inert summons: what the log says after its name when it is destroyed. Default "shatters!".'),
 };
 
 const ITEM = {

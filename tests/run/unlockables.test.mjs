@@ -1,18 +1,17 @@
-// The renown unlockables and challenge options: Rift Tiers, the small-party bonus, the
-// collection rewards, Traveler's Pack, Masterwork, Haggler, Relic Codex, Scout's Report,
+// The renown unlockables and challenge options: the collection rewards, Traveler's Pack, Masterwork, Haggler, Relic Codex, Scout's Report,
 // Tactician's Codex and the title backdrops.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { RunState, RIFT_TAX, riftTierMods } from '../../js/run/run-state.js';
+import { RunState } from '../../js/run/run-state.js';
 import {
-    newProfile, runOptions, recordRun, renownFor, renownMultiplier, RIFT_TIERS, MAX_RIFT_TIER, UNLOCKS,
+    newProfile, runOptions, UNLOCKS,
     COLLECTION_REWARDS, claimCollectionRewards, collectionPercent, buyUnlock, unlockCost, canBuyUnlock,
 } from '../../js/run/profile.js';
-import { EQUIPMENT, itemPrice } from '../../js/tactical/data/equipment.js';
+import { EQUIPMENT } from '../../js/tactical/data/equipment.js';
 import { RELICS } from '../../js/run/data/relics.js';
 import { BACKDROPS } from '../../js/run/data/backdrops.js';
-import { realmEncounters, SCOUTING } from '../../js/run/data/encounters.js';
+import { SCOUTING } from '../../js/run/data/encounters.js';
 
 const JOBS = ['warden', 'evoker', 'runebow'];
 const run = (opts = {}, seed = 5, jobs = JOBS) => RunState.create({ jobs, seed, options: { ...runOptions(null), ...opts } });
@@ -22,85 +21,6 @@ function enter(r, type) {
     return r.enterNode(id);
 }
 const owning = (...keys) => { const p = newProfile(); p.unlocked = keys; return runOptions(p); };
-
-// ---- Rift Tiers and the small-party bonus ----
-
-test('harder tiers and smaller parties pay more renown, and the bonuses add up', () => {
-    assert.equal(renownMultiplier(0, 3), 1);
-    assert.equal(renownMultiplier(2, 3), 1.5);
-    assert.equal(renownMultiplier(0, 1), 1.5);
-    assert.equal(renownMultiplier(0, 2), 1.25);
-    assert.equal(renownMultiplier(4, 1), 2.5, 'Tier IV (+100%) and a lone hero (+50%)');
-    assert.equal(renownMultiplier(5, 1), 3, 'Tier V (+150%) and a lone hero (+50%)');
-
-    const profile = newProfile();
-    const r = run({ tier: 2 }, 5, ['evoker']);
-    r.status = 'won';
-    r.stats = { floors: 45, battles: 20, elites: 3, bosses: 3 };
-    assert.equal(recordRun(profile, r), Math.round(renownFor(r.stats, true) * 2));
-});
-
-test('a win opens the next Rift Tier, up to the last', () => {
-    const profile = newProfile();
-    assert.equal(profile.stats.riftTier, 0);
-    const win = (tier) => { const r = run({ tier }); r.status = 'won'; recordRun(profile, r); };
-    win(0); assert.equal(profile.stats.riftTier, 1);
-    win(0); assert.equal(profile.stats.riftTier, 1, 'winning at a lower tier opens nothing new');
-    for (let t = 1; t <= MAX_RIFT_TIER; t++) win(t);
-    assert.equal(profile.stats.riftTier, MAX_RIFT_TIER);
-    const lost = run({ tier: 4 }); lost.status = 'lost'; recordRun(profile, lost);
-    assert.equal(profile.stats.riftTier, MAX_RIFT_TIER);
-    assert.equal(RIFT_TIERS.length, 7);
-});
-
-test('Tier I toughens elites and bosses, Tier IV every enemy', () => {
-    assert.equal(riftTierMods(0, 'elite'), null);
-    assert.equal(riftTierMods(1, 'normal'), null);
-    assert.ok(riftTierMods(1, 'elite').maxHp > 0 && riftTierMods(1, 'boss').atk > 0);
-    assert.ok(riftTierMods(4, 'normal').def > 0);
-    const plain = run(), hard = run({ tier: 1 });
-    enter(plain, 'elite'); enter(hard, 'elite');
-    const hp = (r) => r.pending.encounter.roster.reduce((s, e) => s + (e.statMods.maxHp || 0), 0);
-    assert.ok(hp(hard) > hp(plain));
-});
-
-test('Tier II raises shop prices and Tier III cuts an item choice from battle rewards', () => {
-    const plain = run(), taxed = run({ tier: 2 });
-    enter(plain, 'shop'); enter(taxed, 'shop');
-    const e = taxed.pending.stock[0];
-    assert.equal(e.price, Math.round(itemPrice(e.key) * (1 + RIFT_TAX)));
-
-    const choices = (tier) => {
-        const r = run({ tier });
-        enter(r, 'combat');
-        return r.completeBattle(true).items.length;
-    };
-    assert.equal(choices(3), choices(0) - 1);
-});
-
-test('Tier IV bosses bring one more ally', () => {
-    const boss = (tier) => {
-        const r = run({ tier });
-        enter(r, 'boss');
-        return r.pending.encounter.roster.length;
-    };
-    assert.ok(boss(4) >= boss(0));
-    assert.ok(boss(4) > boss(0) || realmEncounters(run().realmId, 'boss').every(e => e.def.roster.length <= boss(0)), 'unless the roster has no one else');
-});
-
-test('Tier V toughens every enemy beyond Tier IV, and elites bring one more ally', () => {
-    for (const kind of ['normal', 'elite', 'boss']) {
-        const iv = riftTierMods(4, kind), v = riftTierMods(5, kind);
-        assert.ok(v.maxHp > iv.maxHp && v.atk > iv.atk && v.mat > iv.mat, kind);
-    }
-    const elite = (tier) => {
-        const r = run({ tier });
-        enter(r, 'elite');
-        return r.pending.encounter.roster.length;
-    };
-    assert.ok(elite(5) >= elite(4));
-    assert.ok(elite(5) > elite(4) || realmEncounters(run().realmId, 'elite').every(e => e.def.roster.length <= elite(4)), 'unless the roster has no one else');
-});
 
 // ---- Collection rewards ----
 

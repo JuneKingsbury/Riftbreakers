@@ -46,7 +46,7 @@ export const abilities = {
     },
 
     mass_raise: {
-        extends: 'raise_dead', name: 'Mass Raise', aoe: 1, mpCost: 26, corpseCount: 2, chargeTime: 30,
+        extends: 'raise_dead', name: 'Mass Raise', aoe: 1, mpCost: 26, corpseCount: 2, summonLimit: 2, chargeTime: 20,
         desc: 'Up to two knocked-out enemies in an area rise as skeletons that fight for you.',
     },
 

@@ -6,13 +6,14 @@
 // File format: js/content/README.md.
 
 export const jobs = {
-    // Mirror Image: a copy that enemies would rather strike (lure). It doesn't act (inert).
+    // Mirror Image: a copy that enemies would rather strike (lure). It doesn't act (inert), and
+    // breaking it sets off Shattered Image (mirrorCopy).
     decoy: {
         maxHp: 30, maxMp: 0,
         spd: 1, atk: 0, def: 2, mat: 0, mdf: 2,
         move: 0, eva: 10,
         abilities: ['attack'],
-        inert: true, lure: 2,
+        inert: true, lure: 2, mirrorCopy: true,
         spriteKey: 'decoy',
         char: 'i', color: '#e0c0ff',
     },
@@ -67,6 +68,19 @@ export const jobs = {
         abilities: ['attack', 'boar_charge'],
         spriteKey: 'boar',
         char: 'b', color: '#996644',
+    },
+
+    // The Stitched Poppet's dummy (Stitch Dummy): a straw-and-twine target that draws blows
+    // away from its maker. Sturdier than a Mirror Image but easier to hit, and it doesn't act.
+    // It isn't a copy, so Shattered Image ignores it. Uses the copy's sprite until it has its own.
+    stitched_dummy: {
+        maxHp: 44, maxMp: 0,
+        spd: 1, atk: 0, def: 6, mat: 0, mdf: 4,
+        move: 0, eva: 0,
+        abilities: ['attack'],
+        inert: true, lure: 2, breakText: 'falls apart!',
+        spriteKey: 'decoy',
+        char: 'd', color: '#d8b87a',
     },
 };
 

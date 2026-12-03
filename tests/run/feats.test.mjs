@@ -124,18 +124,20 @@ test('wins kept before high scores load as winning runs', () => {
     assert.equal(p.bestRuns[0].score, 700);
 });
 
-test('a run remembers its start size and Rift Tier; wins saved before scoring load with score 0', () => {
+test('a run remembers its start size, pressure and code; older records load with their tier\'s pressure, or score 0', () => {
     const run = newRun(3);
     run.status = 'won';
     run.score = 450;
     run.startPartySize = 1;
-    run.options = { ...run.options, tier: 2 };
+    run.options = { ...run.options, pressure: { prices: 2, lean: 1 } };
     const w = runSummary(run, 30);
     assert.equal(w.score, 450);
     assert.equal(w.startPartySize, 1);
-    assert.equal(w.tier, 2);
+    assert.equal(w.heat, 4);
+    assert.equal(w.code, run.code);
+    assert.equal(sanitizeProfile({ bestRuns: [{ ...w, heat: undefined, tier: 6 }] }).bestRuns[0].heat, 20, 'a Tier VI record is 20 points');
     const old = { ...w };
-    delete old.score; delete old.startPartySize; delete old.tier; delete old.id;
+    delete old.score; delete old.startPartySize; delete old.heat; delete old.id; delete old.code;
     const p = sanitizeProfile({ recentWins: [old] });
     assert.equal(p.bestRuns.length, 1);
     assert.equal(p.bestRuns[0].score, 0);

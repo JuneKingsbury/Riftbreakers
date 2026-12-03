@@ -33,7 +33,7 @@ export const job = {
     spriteKey: 'void_brute',
     char: 'E', color: '#aa7744',
     schools: ['evocation', 'transmutation'],
-    desc: 'A geomancer who reshapes the battlefield with seismic force. Tremor slows whole enemy formations, and Stone Spike crushes isolated targets. Slow and deliberate, but every cast counts.',
+    desc: 'A geomancer who reshapes the battlefield with seismic force. Tremor slows whole enemy formations, Stone Spike walls a target in with pillars, and Landslide brings walls down. Slow and deliberate, but every cast counts.',
     ai: { script: 'melee', melee: true },
 };
 
@@ -69,7 +69,8 @@ export const abilities = {
         projectileColor: '#886644',
         chargeTime: 35,
         applyStatus: null,
-        desc: 'A great spike of stone bursts up beneath the target. Heavy damage, and it clips enemies right beside them.',
+        terrainEffect: { setType: 'stone_wall', raise: 2, affectTiles: 'passable', turns: 3 },
+        desc: 'A great spike of stone bursts up beneath the target. Heavy damage, it clips enemies right beside them, and stone pillars rise on the empty tiles around it, walling the target in for 3 of your turns.',
     },
 
     landslide: {
@@ -80,7 +81,8 @@ export const abilities = {
         basePower: 1.0,
         chargeTime: 60,
         applyStatus: null,
-        desc: 'Brings a hillside down on a wide area. Slow to call, devastating when it lands.',
+        terrainEffect: { setType: 'rubble', lower: 2, affectTiles: 'walls' },
+        desc: 'Brings a hillside down on a wide area. Slow to call, devastating when it lands, and any wall inside crumbles to rubble for good.',
     },
 
     aftershock: {

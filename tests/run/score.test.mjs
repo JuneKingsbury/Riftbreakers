@@ -3,9 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
-import { battleScore, speedMultiplier, partySizeMultiplier, riftTierMultiplier, RIFT_TIER_SCORE, scoreLine } from '../../js/run/score.js';
-import { RIFT_TIERS, renownMultiplier } from '../../js/run/profile.js';
-import { validateEntry } from '../../js/run/leaderboard-rules.js';
+import { battleScore, speedMultiplier, partySizeMultiplier, scoreLine } from '../../js/run/score.js';
+import { renownMultiplier, runOptions } from '../../js/run/profile.js';
+import { heatMultiplier, defaultPressure, MAX_HEAT } from '../../js/run/pressure.js';
+import { validateEntry, MAX_ENTRY_HEAT, MAX_POINTS_PER_BATTLE } from '../../js/run/leaderboard-rules.js';
 import { RunState } from '../../js/run/run-state.js';
 import { gridMap } from '../map-fixtures.mjs';
 import { createUnit } from '../../js/tactical/units.js';
@@ -38,42 +39,46 @@ test('runs started with one or two heroes score ×2 or ×1.5', () => {
     assert.equal(battleScore({ kind: 'elite', survivors: 2, partySize: 2, rounds: 12, startPartySize: 2 }).points, 375);
 });
 
-test('higher Rift Tiers score more: ×1.25, ×1.5, ×1.75, ×2 and ×2.5', () => {
-    assert.deepEqual([0, 1, 2, 3, 4, 5].map(riftTierMultiplier), [1, 1.25, 1.5, 1.75, 2, 2.5]);
-    assert.equal(battleScore({ kind: 'elite', survivors: 3, partySize: 3, rounds: 12, tier: 4 }).points, 500);
-    assert.equal(battleScore({ kind: 'elite', survivors: 3, partySize: 3, rounds: 12, tier: 5 }).points, 625);
-    assert.equal(battleScore({ kind: 'normal', survivors: 3, partySize: 3, rounds: 6, tier: 2 }).points, 150);
+test('each point of Rift Pressure adds 10% to a battle\'s score', () => {
+    assert.deepEqual([0, 1, 5, 10, 20].map(heatMultiplier), [1, 1.1, 1.5, 2, 3]);
+    assert.equal(battleScore({ kind: 'elite', survivors: 3, partySize: 3, rounds: 12, heat: 10 }).points, 500);
+    assert.equal(battleScore({ kind: 'normal', survivors: 3, partySize: 3, rounds: 6, heat: 5 }).points, 150);
 });
 
-test('the Rift Tier and small-party multipliers stack', () => {
-    assert.equal(battleScore({ kind: 'normal', survivors: 1, partySize: 1, rounds: 6, startPartySize: 1, tier: 1 }).points, 250);
+test('the pressure and small-party multipliers stack', () => {
+    assert.equal(battleScore({ kind: 'normal', survivors: 1, partySize: 1, rounds: 6, startPartySize: 1, heat: 5 }).points, 300);
 });
 
-test('a missing or out-of-range Rift Tier never breaks the score', () => {
-    assert.equal(riftTierMultiplier(undefined), 1);
-    assert.equal(riftTierMultiplier(-2), 1);
-    assert.equal(riftTierMultiplier(99), 3, 'clamped to the top tier');
+test('missing or out-of-range pressure never breaks the score', () => {
+    assert.equal(heatMultiplier(undefined), 1);
+    assert.equal(heatMultiplier(-2), 1);
+    assert.equal(heatMultiplier(999), 1 + MAX_HEAT / 10, 'clamped to the most a run can have');
 });
 
-test('a battle\'s score line names the Rift Tier bonus only when there is one', () => {
-    const at = (tier) => scoreLine({ ...battleScore({ kind: 'normal', survivors: 3, partySize: 3, rounds: 6, tier }), survivors: 3, partySize: 3, rounds: 6 });
-    assert.match(at(3), /×1\.75 Rift Tier/);
-    assert.doesNotMatch(at(0), /Rift Tier/);
+test('a battle\'s score line names the pressure bonus only when there is one, and reads older saves', () => {
+    const at = (heat) => scoreLine({ ...battleScore({ kind: 'normal', survivors: 3, partySize: 3, rounds: 6, heat }), survivors: 3, partySize: 3, rounds: 6 });
+    assert.match(at(7), /×1\.7 Rift Pressure/);
+    assert.doesNotMatch(at(0), /Rift Pressure/);
+    // A battle scored before Rift Pressure stored its Rift Tier multiplier as tierMult.
+    assert.match(scoreLine({ survivors: 3, partySize: 3, rounds: 6, speed: 1, partyMult: 1, tierMult: 1.75 }), /×1\.75 Rift Pressure/);
 });
 
-test('every Rift Tier scores by the same steps as its renown bonus', () => {
-    // If a tier is added or rebalanced in one table, this fails until the other matches.
-    assert.equal(RIFT_TIER_SCORE.length, RIFT_TIERS.length);
-    RIFT_TIERS.forEach((_, t) => assert.equal(riftTierMultiplier(t), renownMultiplier(t), `tier ${t}`));
+test('pressure raises renown by the same steps as score', () => {
+    for (const heat of [0, 3, 12, MAX_HEAT]) assert.equal(renownMultiplier(heat), heatMultiplier(heat), `${heat} points`);
 });
 
-test('the leaderboard accepts the best possible battle at the top Rift Tier', () => {
-    // A solo boss win at ×2 speed on Tier VI: 500 × 2 × 2 × 3.
-    const best = battleScore({ kind: 'boss', survivors: 1, partySize: 1, rounds: 1, startPartySize: 1, tier: 6 }).points;
-    assert.equal(best, 6000);
-    const entry = { id: 'run-1', name: 'Tester', score: best, date: new Date().toISOString(), startPartySize: 1, tier: 6,
+test('the leaderboard accepts the best possible battle at full pressure, and the rules agree on the most', () => {
+    // A solo boss win at ×2 speed at every point of pressure: 500 × 2 × 2 × 4.3.
+    assert.equal(MAX_ENTRY_HEAT, MAX_HEAT);
+    const best = battleScore({ kind: 'boss', survivors: 1, partySize: 1, rounds: 1, startPartySize: 1, heat: MAX_HEAT }).points;
+    assert.equal(best, MAX_POINTS_PER_BATTLE);
+    const entry = { id: 'run-1', name: 'Tester', score: best, date: new Date().toISOString(), startPartySize: 1, heat: MAX_HEAT,
         battles: 1, floors: 1, elites: 0, bosses: 1, realms: ['wild_frontiers'], party: [{ job: 'warden', origin: 'human', level: 1 }] };
     assert.ok(!validateEntry(entry).error, validateEntry(entry).error);
+    assert.ok(validateEntry({ ...entry, score: best + 1 }).error, 'one point over is refused');
+    // A game from before Rift Pressure still sends its Rift Tier: Tier VI is 20 points.
+    const { heat, ...old } = entry;
+    assert.equal(validateEntry({ ...old, tier: 6, score: 6000 }).entry.heat, 20);
 });
 
 test('nonsense input never gives a negative or runaway score', () => {
@@ -100,9 +105,10 @@ test('a battle counts party turns per member, and summons are neither turns nor 
     assert.deepEqual(score, { partySize: 2, survivors: 1, rounds: 2 });
 });
 
-test('a won battle on a Rift Tier run scores with that tier\'s multiplier', () => {
-    const run = RunState.create({ jobs: ['warden', 'evoker', 'runebow'], seed: 5 });
-    run.options = { ...run.options, tier: 2 };
+test('a won battle on a run under pressure scores with its multiplier', () => {
+    // GIVEN: Lean Rewards I (2), Boss Strength I (2) and Rift Tax I (1): 5 points, ×1.5
+    const pressure = { ...defaultPressure(), lean: 1, boss: 1, prices: 1 };
+    const run = RunState.create({ jobs: ['warden', 'evoker', 'runebow'], seed: 5, options: { ...runOptions(null), pressure } });
     const id = run.reachable()[0];
     run.map.nodes[id].type = 'combat';
     run.enterNode(id);

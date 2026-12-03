@@ -133,15 +133,15 @@ test('every affix says what it does', () => {
     for (const [k, a] of Object.entries(AFFIXES)) assert.ok(a.desc.length > 10 && a.name, k);
 });
 
-test('at Rift Tier VI elite leaders get one more affix, all different', () => {
+test('at Elite Strength III elite leaders get one more affix, all different', () => {
     for (let i = 0; i < 30; i++) {
-        const early = rollAffixes(7, i, 'elite', 1, 6);
-        const late = rollAffixes(7, i, 'elite', 3, 6);
+        const early = rollAffixes(7, i, 'elite', 1, 1);
+        const late = rollAffixes(7, i, 'elite', 3, 1);
         assert.equal(early.length, 2);
         assert.equal(late.length, 3);
         assert.equal(new Set(late).size, 3);
-        assert.equal(rollAffixes(7, i, 'elite', 3, 5).length, 2, 'Tier V adds none');
-        assert.deepEqual(rollAffixes(7, i, 'boss', 3, 6), [], 'still none on bosses');
+        assert.equal(rollAffixes(7, i, 'elite', 3, 0).length, 2, 'none extra without it');
+        assert.deepEqual(rollAffixes(7, i, 'boss', 3, 1), [], 'still none on bosses');
     }
 });
 

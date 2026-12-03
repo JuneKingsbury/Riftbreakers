@@ -51,4 +51,7 @@ export const items = {
     ward_of_the_sentinel: { name: 'Ward of the Sentinel',  slot: 'tool',   type: 'implement',      def:  4, mdf:  6, maxHp: 10, rarity: 'rare', grantsPassive: ['iron_will'] },
     arbiters_ledger:      { name: "Arbiter's Ledger",      slot: 'tool',   type: 'implement',      mat:  4, mdf:  4, maxMp: 12, mpRegen: 1, rarity: 'rare' },
     dimensional_orb:      { name: 'Dimensional Orb',       slot: 'tool',   type: 'implement',      mat:  8, mdf:  6, spd:  1, maxMp: 16, rarity: 'legendary', grantsPassive: ['swiftcast'] },
+
+    hooked_shield:        { name: 'Hooked Shield',         slot: 'tool',   type: 'shield',         def:  6, eva:  2, rarity: 'uncommon', grants: ['hook_and_haul'] },
+    earthcaller_horn:     { name: 'Earthcaller Horn',      slot: 'tool',   type: 'implement',      mat:  4, mdf:  2, maxMp: 6, rarity: 'rare', grants: ['sinkhole'] },
 };

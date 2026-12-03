@@ -25,18 +25,23 @@ import { STANCES } from '../tactical/ai/default-scripts.js';
 import { rollEncounter, realmEncounters, battleRewards, ACT_COUNT, EASY_FIGHTS } from './data/encounters.js';
 import { RELICS, relicStatMods, relicMult, relicsWith } from './data/relics.js';
 import { eventsFor, EVENTS } from './data/events.js';
-import { rollRealms, REALMS, ACT_REALMS, appearsIn } from './data/realms.js';
+import { rollRealms, REALMS, ACT_REALMS, appearsIn, pickRealmMap } from './data/realms.js';
 import { createMember, recruitCandidates } from './data/recruits.js';
 import { autoAllocate, plannedPromotion } from './skill-plans.js';
 import { buildAllocate, buildPromotion, sanitizeBuild, findBuild } from './builds.js';
 import { battleScore } from './score.js';
 import { notifySaved } from './save-events.js';
-import { runOptions, BASE_JOBS } from './profile.js';
+import { runOptions, BASE_JOBS, CHALLENGES } from './profile.js';
 import { EQUIPMENT, EQUIP_FIELDS, equipmentStatBonuses, itemPrice, itemRarity, itemName, enchantedKey, enchantLevel, baseItemKey } from '../tactical/data/equipment.js';
 import { ITEM_RARITIES } from '../content/vocab.js';
 import { JOB_STATS, ABILITIES, allowedEquipTypes, jobsOfTier } from '../tactical/data-registry.js';
 import { sanitizeLoadout, learnAbility, upgradeAbility, canPromote, promote, promotionOptions, addXp, levelStatMods } from '../tactical/loadout.js';
 import { rollAffixes } from './data/affixes.js';
+import { encodeRunCode } from './run-code.js';
+import {
+    sanitizePressure, pressureFromTier, pressureHeat, enemyMods, extraAlly, extraAffixes, shopTax, goldMult,
+    rewardChoicePenalty, recruitStops,
+} from './pressure.js';
 
 export const SAVE_KEY = 'riftbreak.run.v1';
 export const SAVE_VERSION = 4;
@@ -63,14 +68,10 @@ export const ITEM_RARITY = {
     4: { normal: { uncommon: 40, rare: 60 },             elite: { uncommon: 15, rare: 83, legendary: 2 },        boss: { rare: 94, legendary: 6 } },
 };
 
-// ---- Rift Tiers (profile RIFT_TIERS) ----
-export const RIFT_TAX = 0.25;   // Tier II: shop prices
-export const SLIM_GOLD = 0.7;   // Tier III: battle gold
-const TIER1_TOUGH = { maxHp: 10, atk: 2, mat: 2 };                  // Tier I: elites and bosses
-const TIER4_STORM = { maxHp: 8, atk: 1, def: 1, mat: 1, mdf: 1 };   // Tier IV: every enemy
-const TIER5_RIFTSTORM = { maxHp: 8, atk: 1, mat: 1 };               // Tier V: every enemy, on top of IV
+// The Gauntlet challenge: elites come up this many times as often on the map.
+export const GAUNTLET_ELITES = 3;
 // Endless mode (after sealing the final rift): each depth adds this to every enemy, on top of
-// the last act's own scaling. Depth 3 is roughly two more Rift Tiers' worth.
+// the last act's own scaling. Depth 3 is roughly two more levels of Enemy Strength.
 const ENDLESS_STEP = { maxHp: 10, atk: 2, def: 1, mat: 2, mdf: 1 };
 // The realms endless acts are set in: the last acts', whose fights suit those levels.
 const ENDLESS_REALMS = () => [...new Set([...(ACT_REALMS[ACT_COUNT - 1] ?? []), ...ACT_REALMS[ACT_COUNT]])];
@@ -81,15 +82,6 @@ function addStatMods(...mods) {
     return out;
 }
 
-/** Extra enemy stats a Rift Tier adds to a fight of `kind`, or null. */
-export function riftTierMods(tier, kind) {
-    const mods = addStatMods(
-        tier >= 1 && (kind === 'elite' || kind === 'boss') ? TIER1_TOUGH : null,
-        tier >= 4 ? TIER4_STORM : null,
-        tier >= 5 ? TIER5_RIFTSTORM : null,
-    );
-    return Object.keys(mods).length ? mods : null;
-}
 
 // A relic's base price in a shop, before discounts.
 const shopRelicPrice = (key) => (RELICS[key]?.rarity === 'common' ? 150 : 220);
@@ -106,7 +98,7 @@ export class RunState {
         run.options = options;
         run.act = 1;
         run.realms = RunState.realmsForSeed(seed);
-        run.gold = options.challenge === 'no_gold' ? 0 : options.startGold;
+        run.gold = run.noGold ? 0 : options.startGold;
         run.inventory = {};
         run.relics = [];
         run.scripts = {};
@@ -123,6 +115,11 @@ export class RunState {
             run.party.push(m);
         }
         run.startPartySize = run.party.length;   // for the small-party renown bonus
+        // The code that replays this start (run-code.js), shown on the run screen and in Feats.
+        run.code = encodeRunCode({
+            seed, jobs: run.party.map(m => m.job), pressure: run.pressure, challenge: options.challenge ?? null,
+            perks: options.perks ?? [], featItems: options.featItems ?? [],
+        });
         // Build focus (builds.js): each member's build is picked when they join. Runs from
         // before it don't have this, and keep the old skill plan rules.
         run.buildFocus = true;
@@ -145,6 +142,14 @@ export class RunState {
             }
         }
         return run;
+    }
+
+    /**
+     * Random Mode's starting classes: `count` different ones from `pool`, rolled from their own
+     * stream of the seed (so a run code that names them replays the same start).
+     */
+    static randomJobs(seed, pool, count) {
+        return new Rng((seed ^ 0x2A4D0C1) >>> 0).sample(pool, Math.min(count, pool.length));
     }
 
     // The realm of each act. Rolled from its own stream so it doesn't shift the run's rolls.
@@ -201,8 +206,12 @@ export class RunState {
         // act intro can name it (Scout's Report) and the boss node fields that same fight.
         const bosses = realmEncounters(this.realmId, 'boss').map(e => e.def.id);
         this.actBoss = bosses.length ? new Rng((this.seed ^ (0xB055 * this.act)) >>> 0).pick(bosses) : null;
-        // The last act has no recruit floor: the party should be at full size by then.
-        this.map = generateActMap(this.rng, this.tableAct, { recruit: this.act < ACT_COUNT, shops: !this.noGold });
+        // The last act has no recruit floor: the party should be at full size by then. The
+        // Recruits setting (and Lone Wolf) take the later ones away first.
+        const recruit = this.act < ACT_COUNT && this.act <= this.recruitStops;
+        this.map = generateActMap(this.rng, this.tableAct, {
+            recruit, shops: !this.noGold, rests: !this.hasRule('no_rest'), eliteMult: this.hasRule('gauntlet') ? GAUNTLET_ELITES : 1,
+        });
         this.currentNodeId = null;
         this.visited = [];
         this.pending = null;
@@ -261,15 +270,40 @@ export class RunState {
         return this.realms.length;
     }
 
-    // ---- Challenge runs (profile CHALLENGES) ----
+    // ---- Rift Pressure (pressure.js) and challenge rules (profile CHALLENGES) ----
+
+    // The run's difficulty settings. Runs from before Rift Pressure stored a Rift Tier instead,
+    // which stands for the same settings.
+    get pressure() {
+        return this.options?.pressure
+            ? sanitizePressure(this.options.pressure)
+            : pressureFromTier(this.options?.tier ?? 0);
+    }
+
+    // Its points, which multiply score and renown.
+    get heat() {
+        return pressureHeat(this.pressure);
+    }
 
     get challenge() {
         return this.options?.challenge ?? null;
     }
 
+    /** Whether a challenge rule is in force: the run's challenge, or one switched on for fun. */
+    hasRule(id) {
+        return this.challenge === id || this.pressure.rules.includes(id);
+    }
+
+    // Recruit stops this run has, one per act from the first (none under a noRecruits rule:
+    // Lone Wolf, the Three Musketeers).
+    get recruitStops() {
+        const none = Object.entries(CHALLENGES).some(([id, c]) => c.noRecruits && this.hasRule(id));
+        return none ? 0 : recruitStops(this.pressure);
+    }
+
     // Empty Purse: the run never gains gold and has no shops.
     get noGold() {
-        return this.challenge === 'no_gold';
+        return this.hasRule('no_gold');
     }
 
     // Gold the run gains: all of it, or none on an Empty Purse run. Returns what was added.
@@ -281,7 +315,7 @@ export class RunState {
 
     /** Whether `member` may promote now: ready (see loadout.canPromote) and not a Humble Origins run. */
     canPromote(member) {
-        return this.challenge !== 'no_promotions' && canPromote(member);
+        return !this.hasRule('no_promotions') && canPromote(member);
     }
 
     // The realm the current act is set in (data/realms.js).
@@ -586,17 +620,15 @@ export class RunState {
 
     _rollEncounter(kind) {
         const easy = kind === 'normal' && this.act === 1 && this.stats.battles < EASY_FIGHTS;
-        const tier = this.options.tier ?? 0;
+        const pressure = this.pressure;
         // Bosses: the fight chosen when the act began (the others count as already seen).
         let seen = this.seenEncounters;
         if (kind === 'boss' && this.actBoss) seen = [...seen, ...realmEncounters(this.realmId, 'boss').map(e => e.def.id).filter(id => id !== this.actBoss)];
-        // Rift Tier IV: bosses bring one more ally, and Tier V: elites do too (as if the party
-        // were one larger).
-        const extraAlly = (kind === 'boss' && tier >= 4) || (kind === 'elite' && tier >= 5);
-        const size = this.party.length + (extraAlly ? 1 : 0);
+        // Elite and Boss Strength II: one more ally (as if the party were one larger).
+        const size = this.party.length + (extraAlly(pressure, kind) ? 1 : 0);
         const enc = rollEncounter(this.rng, this.realmId, this.tableAct, kind, size, seen, easy);
         this.seenEncounters.push(enc.id);
-        const mods = riftTierMods(tier, enc.kind);
+        const mods = enemyMods(pressure, enc.kind);
         const units = [...enc.roster, ...(enc.phases ?? []).flatMap(p => p.summon ?? [])];
         if (mods) for (const r of units) r.statMods = addStatMods(r.statMods, mods);
         // Endless acts: every enemy gets stronger with depth.
@@ -606,8 +638,14 @@ export class RunState {
             for (const r of units) r.statMods = addStatMods(r.statMods, step);
         }
         // Elite affixes go on the leader (data/affixes.js), from their own stream of the seed.
-        const affixes = rollAffixes(this.seed, this.seenEncounters.length, enc.kind, this.tableAct, tier);
+        const affixes = rollAffixes(this.seed, this.seenEncounters.length, enc.kind, this.tableAct, extraAffixes(pressure));
         if (affixes.length && enc.roster[0]) enc.roster[0].affixes = affixes;
+        // The battlefield, from its own stream of the seed too, so everyone playing the same run
+        // code fights on the same maps (deploy keeps enc.mapId).
+        if (!enc.map) {
+            const mapRng = new Rng(((this.seed ^ 0x3A9F00D) + Math.imul(this.seenEncounters.length, 0x85EBCA6B)) >>> 0);
+            enc.mapId = pickRealmMap(enc.zone ?? enc.realm, () => mapRng.next()).id;
+        }
         return enc;
     }
 
@@ -658,7 +696,7 @@ export class RunState {
             xpGained[m.name] = amt;
             levelUps[m.name] = this._grantXp(m, amt);
         }
-        const gold = this._earnGold(Math.round(base.gold * relicMult(this.relics, 'goldMult') * ((this.options.tier ?? 0) >= 3 ? SLIM_GOLD : 1)));
+        const gold = this._earnGold(Math.round(base.gold * relicMult(this.relics, 'goldMult') * goldMult(this.pressure)));
         this.stats.battles += 1;
         if (enc.kind === 'elite') this.stats.elites += 1;
         if (enc.kind === 'boss') {
@@ -670,7 +708,7 @@ export class RunState {
         // The run score. Runs saved before scoring start counting from here.
         let score = null;
         if (result?.partySize > 0) {
-            score = { ...battleScore({ kind: enc.kind, ...result, startPartySize: this.startPartySize ?? 3, tier: this.options.tier ?? 0 }),
+            score = { ...battleScore({ kind: enc.kind, ...result, startPartySize: this.startPartySize ?? 3, heat: this.heat }),
                 survivors: result.survivors, partySize: result.partySize, rounds: result.rounds };
             this.score = (this.score || 0) + score.points;
         }
@@ -684,9 +722,9 @@ export class RunState {
         }
 
         // Take It or Leave It: one item and one boss relic, whatever else would add choices.
-        const oneChoice = this.challenge === 'one_choice';
+        const oneChoice = this.hasRule('one_choice');
         const choices = oneChoice ? 1 : Math.max(1, base.itemChoices + (relicsWith(this.relics, 'extraItemChoice').length ? 1 : 0)
-            - ((this.options.tier ?? 0) >= 3 ? 1 : 0));   // Rift Tier III
+            - rewardChoicePenalty(this.pressure));   // Lean Rewards
         const bossRelics = oneChoice ? 1 : 3;
         let relics = [];
         if (enc.kind === 'boss') relics = this._rollRelics(['rare'], bossRelics);
@@ -736,8 +774,7 @@ export class RunState {
 
     _discount(price) {
         const off = relicsWith(this.relics, 'shopDiscount').reduce((s, k) => s + RELICS[k].shopDiscount, 0);
-        const tax = (this.options.tier ?? 0) >= 2 ? RIFT_TAX : 0;   // Rift Tier II
-        return Math.round(price * (1 + tax) * (1 - Math.min(0.5, off)));
+        return Math.round(price * (1 + shopTax(this.pressure)) * (1 - Math.min(0.5, off)));
     }
 
     _rollShop() {
@@ -903,7 +940,8 @@ export class RunState {
         const full = this.party.length >= MAX_PARTY;
         return {
             kind: 'recruit',
-            candidates: full ? [] : recruitCandidates(this.rng, this.party, jobsOfTier(1), this.options.recruitChoices),
+            // Random Mode: one rolled recruit, to take or turn away.
+            candidates: full ? [] : recruitCandidates(this.rng, this.party, jobsOfTier(1), this.pressure.random ? 1 : this.options.recruitChoices),
             full,
             done: false,
         };

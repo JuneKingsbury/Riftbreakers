@@ -283,20 +283,52 @@ export function hasLineOfSight(map, from, to) {
 
 // ---- Terrain effects -------------------------------------------------------------
 
+/** True for a cell an effect with this affectTiles may change. 'walls' is solid blocks only. */
+export function terrainAffects(cell, affectTiles = 'all') {
+    if (affectTiles === 'passable') return cell.passable;
+    if (affectTiles === 'impassable') return !cell.passable;
+    if (affectTiles === 'walls') {
+        const mat = getMaterial(cell.type);
+        return !mat.standable && mat.opaque;
+    }
+    return true;
+}
+
 /**
- * Reshapes the terrain at a cell. setType repaints the top block; raise stacks that many
- * blocks of setType (or the cell's own material) on top. Rebuilds the cells.
+ * Reshapes the terrain at a cell, in this order:
+ *   lower    removes that many blocks from the top of the cell down. The ground layer (z 0),
+ *            and any block with nothing under it (a bridge plank), always stay, so lowering
+ *            never opens a pit.
+ *   setType  repaints the (new) top block.
+ *   raise    stacks that many blocks of setType (or the cell's own material) on top.
+ * Rebuilds the cells. Returns the blocks it changed, [{ x, y, z, before, after }] (null for
+ * empty space), so a temporary effect can be undone (revertTerrain).
  */
 export function applyTerrainEffect(map, cell, effect) {
-    if (!cell) return;
-    const { setType, raise = 0, affectTiles = 'all' } = effect;
-    if (affectTiles === 'passable'   && !cell.passable) return;
-    if (affectTiles === 'impassable' &&  cell.passable) return;
-    const type = setType || cell.type;
-    if (raise > 0) {
-        for (let k = 1; k <= raise; k++) setBlock(map, cell.x, cell.y, cell.z + k, type);
+    const changes = [];
+    if (!cell || !terrainAffects(cell, effect.affectTiles)) return changes;
+    const { setType, raise = 0, lower = 0 } = effect;
+    const { x, y } = cell;
+    const put = (z, type) => {
+        const before = blockAt(map, x, y, z);
+        if (before === type) return;
+        setBlock(map, x, y, z, type);
+        changes.push({ x, y, z, before, after: type });
+    };
+    let top = cell.z;
+    for (let k = 0; k < lower && top > 0 && blockAt(map, x, y, top - 1); k++) put(top--, null);
+    const type = setType || blockAt(map, x, y, top) || cell.type;
+    if (setType) put(top, setType);
+    for (let k = 1; k <= raise; k++) put(top + k, type);
+    buildCells(map);
+    return changes;
+}
+
+/** Undoes applyTerrainEffect's changes, leaving any block something else has changed since. */
+export function revertTerrain(map, changes) {
+    for (const c of [...changes].reverse()) {
+        if (blockAt(map, c.x, c.y, c.z) === c.after) setBlock(map, c.x, c.y, c.z, c.before);
     }
-    if (setType) setBlock(map, cell.x, cell.y, cell.z, setType);
     buildCells(map);
 }
 
