@@ -764,18 +764,23 @@ export class BattleUI {
             rewardHtml += `</div>`;
         }
 
+        // Side modes (the arena) word the result themselves: { title, color, subtitle, html, button }.
+        const copy = flags?.resultCopy?.(battle) ?? null;
+        const title = copy?.title ?? (won ? 'VICTORY!' : 'DEFEAT');
+        const titleColor = copy?.color ?? (won ? '#ffcc44' : '#f44');
+        const subtitle = copy?.subtitle ?? (!won ? 'Your party has fallen. The run is over.' : rewards?.final ? 'The final rift is sealed.' : 'All enemies defeated.');
         r.innerHTML = `
-            <div style="font-size:40px;font-weight:bold;color:${won ? '#ffcc44' : '#f44'};text-shadow:0 0 24px currentColor;letter-spacing:4px;">
-                ${won ? 'VICTORY!' : 'DEFEAT'}
+            <div style="font-size:40px;font-weight:bold;color:${titleColor};text-shadow:0 0 24px currentColor;letter-spacing:4px;">
+                ${esc(title)}
             </div>
-            <div style="color:#aaa;font-size:13px;">${!won ? 'Your party has fallen. The run is over.' : rewards?.final ? 'The final rift is sealed.' : 'All enemies defeated.'}</div>
-            ${won ? '' : defeatTipsHtml(battle)}
+            <div style="color:#aaa;font-size:13px;">${esc(subtitle)}</div>
+            ${copy ? (copy.html ?? '') : won ? '' : defeatTipsHtml(battle)}
             ${rewardHtml}
             ${battle.stats ? keyMomentsHtml(battle.stats) : ''}
             <div id="tac-breakdown"></div>
             ${this._battleLogHtml(battle)}
             <button id="tac-return-btn" style="margin-top:12px;padding:10px 28px;background:#1a1a30;border:1px solid #557;color:#ccc;font-family:inherit;font-size:14px;cursor:pointer;border-radius:4px;pointer-events:auto;">
-                ${won ? 'Continue' : 'Return'}
+                ${esc(copy?.button ?? (won ? 'Continue' : 'Return'))}
             </button>
         `;
         const breakdown = r.querySelector('#tac-breakdown');

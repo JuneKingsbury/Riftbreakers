@@ -295,6 +295,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // Cloud saves: a download from Google Drive replaces progress the same way an import does.
     wireCloudPanel(() => { refreshContinue(); refreshDaily(); fillBackdropSelect(); redrawBackdrop(); });
 
+    // Side games (Settings > General): their own screens and saves, apart from runs.
+    document.getElementById('start-autobattler')?.addEventListener('click', () => {
+        closeModals();
+        import('../autobattler/launch.js').then(({ launchAutobattler }) => {
+            launchAutobattler(gameEl, skinManager, { onStart: showGame, onExit: backToTitle });
+        });
+    });
+
     document.getElementById('new-run')?.addEventListener('click', () => {
         import('../run/start.js').then(({ newRun }) => {
             newRun(gameEl, skinManager, { onStart: showGame, onExit: backToTitle });

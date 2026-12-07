@@ -407,7 +407,9 @@ export function resolveAbility(source, target, ability, map) {
     return result;
 }
 
-function resolveAbilityCore(source, target, ability, map) {
+// `reflected`: this is a spell already bounced by Reflect, which can't bounce again (two
+// reflecting units would otherwise pass it back and forth forever).
+function resolveAbilityCore(source, target, ability, map, reflected = false) {
     const ab = ABILITIES[ability];
     if (!ab) return { damage: 0, healing: 0, statusApplied: null };
 
@@ -496,9 +498,9 @@ function resolveAbilityCore(source, target, ability, map) {
     }
 
     // reflect: magic spells bounce back to the caster
-    if (ab.type === 'magic' && !ab.ignoreReflect && target.status.includes('reflect') && target.team !== source.team) {
+    if (ab.type === 'magic' && !ab.ignoreReflect && !reflected && target.status.includes('reflect') && target.team !== source.team) {
         faceToward(source, target.x, target.y);
-        return resolveAbilityCore(target, source, ability, map);
+        return resolveAbilityCore(target, source, ability, map, true);
     }
 
     let defMult = target.status.includes('defend') ? 1.5 : 1.0;

@@ -42,6 +42,8 @@ export class TacticalBattle {
         this.moveMsPerStep = 180;
         // Log which tactics rules each scripted unit followed (a setting, for script writers).
         this.logTactics = false;
+        // A knockout kills outright instead of starting the down countdown (see _onDown).
+        this.koIsDeath = false;
         this.state = STATES.ADVANCE_CT;
         this.activeUnit = null;
         this.selectedAbility = null;
@@ -1106,6 +1108,12 @@ export class TacticalBattle {
             this.logMsg(`${unit.name} ${JOB_STATS[unit.job].breakText ?? 'shatters!'}`);
         }
         tryDownReactions(this, unit, source);
+        // Side modes where a knockout is final (the arena): no countdown, no revives. Undying
+        // and down reactions (Phylactery) have already had their chance above.
+        if (this.koIsDeath && isUnconscious(unit)) {
+            unit.status = unit.status.filter(s => s !== 'unconscious');
+            unit.status.push('dead');
+        }
         for (const u of this.livingUnits) {
             const mp = isConscious(u) ? supportOf(u)?.mpOnFall : 0;
             if (mp && u.mp < u.maxMp) {
@@ -1114,6 +1122,13 @@ export class TacticalBattle {
                 this._spawnFloat(u, `+${amt} MP`, '#88aaff');
             }
         }
+    }
+
+    // Ends the fight with no winner (a time limit ran out).
+    declareDraw() {
+        if (this.state === STATES.BATTLE_OVER) return;
+        this.winner = 'draw';
+        this.setState(STATES.BATTLE_OVER);
     }
 
     _checkVictory() {

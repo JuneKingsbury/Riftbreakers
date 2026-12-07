@@ -5,7 +5,7 @@ import { MAP_DATA } from './data/maps/index.js';
 import { pickRealmMap, realmLook } from '../run/data/realms.js';
 import { viewState } from './view-state.js';
 import { BattleView3D, showViewError } from './battle-view3d.js';
-import { STATES } from './battle.js';
+import { PreviewBattle } from './preview-battle.js';
 import { CHARACTER_DATA } from './data/characters.js';
 import { buildUnits, encounterEnemies } from './build-units.js';
 import { Modal, esc } from '../run/ui-kit.js';
@@ -18,29 +18,6 @@ import { deployZone } from './deploy-zone.js';
 import { threatTiles } from './ai/queries.js';
 import { attachTouchGestures } from './touch-gestures.js';
 import { isPortrait, isTouch } from '../ui/layout.js';
-
-// Minimal battle-like object the renderer can consume without running the CT engine.
-class DeployPreview {
-    constructor(map, units) {
-        this.map          = map;
-        this.units        = units;
-        this.activeUnit   = null;
-        this.state        = STATES.PLAYER_TURN;
-        this.hoverTile    = null;
-        this.moveRange    = new Set();
-        this.abilityRange = new Set();
-        this.aoePreview   = new Set();
-        this.hitPreview   = new Set();
-    }
-    getRangeHighlights() {
-        return {
-            move:    this.moveRange,
-            ability: this.abilityRange,
-            aoe:     this.aoePreview,
-            hit:     this.hitPreview,
-        };
-    }
-}
 
 const BTN = `
     display:block; width:100%; padding:6px 10px; margin-bottom:5px;
@@ -98,7 +75,7 @@ export class DeployScene {
         this._zone = deployZone(map);
 
         const units = this._buildPreviewUnits(map);
-        this._preview = new DeployPreview(map, units);
+        this._preview = new PreviewBattle(map, units);
 
         containerEl.innerHTML = '';
         containerEl.style.position = 'relative';

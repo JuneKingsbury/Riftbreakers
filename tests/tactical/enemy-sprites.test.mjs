@@ -112,3 +112,12 @@ test('enemies built from body and gear layers get no sprite slot', () => {
     // The default enemies (Grok and company) are layered like party members.
     assert.equal(listEnemies().some(e => e.name === 'Grok'), false);
 });
+
+test('a unit with a fixed sprite looks the same on the enemy side (the arena)', () => {
+    // GIVEN: an enemy-side Gray Wolf whose look is fixed to the plain wolf sprite
+    const sprites = new UnitSprites(fakeSkin(['entities:wolf', 'entities:enemy_gray_wolf']));
+    const unit = { name: 'Gray Wolf', team: 'enemy', spriteKey: 'wolf', tint: null, fixedSprite: true };
+
+    // WHEN / THEN: the name lookup is skipped
+    assert.equal(sprites.get(unit).id, 'entities:wolf');
+});

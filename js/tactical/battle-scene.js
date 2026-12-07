@@ -35,6 +35,15 @@ export class BattleScene {
     // onComplete(won, reward) — called after the player leaves the result screen
     // opts.mapDef           — pre-selected map definition (from DeployScene); random if omitted
     // opts.customPlayerSpawns — [{x,y}] array overriding map.playerSpawns order
+    // Side modes (the arena) build their own fight:
+    // opts.map / opts.units  — a loaded map and prebuilt units, instead of the run's
+    // opts.speed, opts.onSpeed(v) — starting speed and where changes go (instead of the saved setting)
+    // opts.timeLimitMs      — battle time after which the fight is a draw
+    // opts.koIsDeath        — knockouts are final (no countdown, no revives)
+    // opts.coach            — false to skip the coach tips
+    // opts.music            — music to play instead of the encounter's
+    // opts.onSettled(battle) — called once when the fight ends (in place of the run's bookkeeping)
+    // opts.resultCopy(battle) — { title, color, subtitle, html, button } for the result screen
     // opts.manualControl    — let the player command their own units by hand. By
     //                         default every player unit acts from its script.
     constructor(encounter, run, onComplete, opts = {}) {
@@ -46,8 +55,17 @@ export class BattleScene {
         this._manualControl      = opts.manualControl === true;
         // Camera from the deploy screen (BattleView3D.getCameraState), kept instead of reframing.
         this._cameraState        = opts.camera ?? null;
+        this._presetMap          = opts.map ?? null;
+        this._presetUnits        = opts.units ?? null;
+        this._onSpeed            = opts.onSpeed ?? null;
+        this._timeLimitMs        = opts.timeLimitMs ?? null;
+        this._koIsDeath          = opts.koIsDeath === true;
+        this._coach              = opts.coach !== false;
+        this._music              = opts.music ?? null;
+        this._onSettled          = opts.onSettled ?? null;
+        this._resultCopy         = opts.resultCopy ?? null;
         this._paused             = false;
-        this._speed              = loadBattleSpeed();
+        this._speed              = opts.speed ?? loadBattleSpeed();
         this._battle     = null;
         this._renderer   = null;
         this._ui         = null;
@@ -64,14 +82,18 @@ export class BattleScene {
         this._sm        = sceneManager;
         this._stopped   = false;
 
-        const mapDef = this._presetMapDef ?? pickRealmMap(this._encounter?.zone ?? this._encounter?.realm);
-        const map    = loadMapData(mapDef);
-        map.look     = realmLook(this._encounter?.zone ?? this._encounter?.realm);
+        let map = this._presetMap;
+        if (!map) {
+            const mapDef = this._presetMapDef ?? pickRealmMap(this._encounter?.zone ?? this._encounter?.realm);
+            map      = loadMapData(mapDef);
+            map.look = realmLook(this._encounter?.zone ?? this._encounter?.realm);
+        }
         const playerSpawns = this._customPlayerSpawns ?? map.playerSpawns;
-        const units  = buildUnits({ party: this._run?.party, encounter: this._encounter, relics: this._run?.relics },
+        const units  = this._presetUnits ?? buildUnits({ party: this._run?.party, encounter: this._encounter, relics: this._run?.relics },
             playerSpawns, map.enemySpawns);
 
         this._battle = new TacticalBattle(map, units);
+        this._battle.koIsDeath = this._koIsDeath;
         this._battle.logTactics = tacticsLogSetting();
         this._applySpeed();
         // What happens in the fight drives sounds and effects. Hits from an ability that is
@@ -89,7 +111,7 @@ export class BattleScene {
             else play();
         };
         this._downIds = downChanges(units).down;
-        Sound.playMusic(battleMusic(this._encounter, this._run));
+        Sound.playMusic(this._music ?? battleMusic(this._encounter, this._run));
         const alert = battleOpensWithAlert(this._encounter);
         if (alert) Sound.playSfx('battle_alert');
 
@@ -114,7 +136,7 @@ export class BattleScene {
         this._ui.setPlaybackHandler((ctl, value) => this._handlePlayback(ctl, value));
 
         // One tip at a time: the battle tip first, then (on a later fight) the edges one.
-        if (!this._manualControl && !coachTip('battle') && hasEdges(this._battle.map)) coachTip('hazards');
+        if (this._coach && !this._manualControl && !coachTip('battle') && hasEdges(this._battle.map)) coachTip('hazards');
         // Without manual control every player unit is auto-controlled from the start.
         if (!this._manualControl) {
             for (const u of units) if (u.team === 'player') this._autoUnits.add(u.id);
@@ -213,6 +235,7 @@ export class BattleScene {
             const dt = this._lastFrame == null ? 0 : Math.min(100, now - this._lastFrame);
             this._lastFrame = now;
             if (!this._paused) this._realtime.update(dt * this._speed);
+            if (this._timeLimitMs != null && this._realtime.time >= this._timeLimitMs) this._battle.declareDraw();
         }
         this._updateInsets();
         this._renderer?.render(this._battle, now);
@@ -228,6 +251,7 @@ export class BattleScene {
             this._pendingRewards = this._run
                 ? this._run.completeBattle(this._won, this._battle.partyResult())
                 : null;
+            this._onSettled?.(this._battle);
         }
         this._ui?.update(this._battle, () => this._onBattleExit(), {
             hasMoved: this._turnHasMoved,
@@ -235,6 +259,7 @@ export class BattleScene {
             rewards: this._pendingRewards,
             autoUnits: this._autoUnits,
             manualControl: this._manualControl,
+            resultCopy: this._resultCopy,
         }, { paused: this._paused, speed: this._speed });
     }
 
@@ -269,7 +294,8 @@ export class BattleScene {
         }
         else if (ctl === 'speed' && value > 0) {
             this._speed = value;
-            saveBattleSpeed(value);
+            if (this._onSpeed) this._onSpeed(value);
+            else saveBattleSpeed(value);
             this._applySpeed();
         }
     }
