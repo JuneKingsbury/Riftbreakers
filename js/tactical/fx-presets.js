@@ -27,6 +27,11 @@ export const BUFF_COLORS = ['#fff6c0', '#ffd84a', '#ffaa33'];
 export const DEATH_COLORS = ['#d8d8e0', '#9a9aa8', '#5a5a68'];
 export const POISON_COLORS = ['#c8ff7a', '#8ae04a', '#5aa83a'];
 
+/** An element's particle colors (bright core first), or null for none (physical, alchemy). */
+export function elementPalette(element) {
+    return PALETTES[element] ?? null;
+}
+
 /** Particle colors for an ability: its element's palette, else its projectile color. */
 export function abilityColors(abilityKey) {
     const ab = ABILITIES[abilityKey];
@@ -47,8 +52,17 @@ export function projectileSprite(abilityKey) {
     const ab = ABILITIES[abilityKey];
     if (!ab) return null;
     const key = String(abilityKey).split('@')[0];
-    if (ab.animType === 'shot') return isThrown(key) ? null : 'projectile_arrow';
-    switch (ab.element) {
+    if (ab.animType === 'shot' && isThrown(key)) return null;
+    return elementProjectileSprite(ab.element, ab.animType);
+}
+
+/**
+ * The projectile sprite for an element and animation type (by element alone, so side games
+ * can share the main game's look): arrows for shots, else per element; null for an orb.
+ */
+export function elementProjectileSprite(element, animType) {
+    if (animType === 'shot') return 'projectile_arrow';
+    switch (element) {
         case 'fire': case 'thunder': case 'nature': return 'projectile_spell';
         case 'shadow': case 'void': case 'spirit': case 'necrotic': return 'projectile_void';
         case 'arcane': case 'holy': case 'ice': case 'illusion': return 'projectile_arcane';
@@ -59,13 +73,18 @@ export function projectileSprite(abilityKey) {
 /** The skin sprite that flashes where an ability hits, by element. */
 export function impactSprite(abilityKey) {
     const ab = ABILITIES[abilityKey];
-    switch (ab?.element) {
+    return elementImpactSprite(ab?.element, ab?.animType);
+}
+
+/** The impact sprite for an element and animation type (see impactSprite). */
+export function elementImpactSprite(element, animType) {
+    switch (element) {
         case 'fire':  return 'fire';
         case 'ice':   return 'freezing';
         case 'holy':  return 'smite';
         case 'shadow': case 'void': case 'spirit': case 'arcane': case 'necrotic': case 'illusion': return 'spell_attack';
         case 'command': return 'rally';
-        default:      return ab?.animType === 'cast' ? 'spell_attack' : 'hit';
+        default:      return animType === 'cast' ? 'spell_attack' : 'hit';
     }
 }
 

@@ -302,6 +302,12 @@ document.addEventListener('DOMContentLoaded', () => {
             launchAutobattler(gameEl, skinManager, { onStart: showGame, onExit: backToTitle });
         });
     });
+    document.getElementById('start-survivors')?.addEventListener('click', () => {
+        closeModals();
+        import('../survivors/launch.js').then(({ launchSurvivors }) => {
+            launchSurvivors(gameEl, skinManager, { onStart: showGame, onExit: backToTitle });
+        });
+    });
 
     document.getElementById('new-run')?.addEventListener('click', () => {
         import('../run/start.js').then(({ newRun }) => {

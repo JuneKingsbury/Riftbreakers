@@ -1,0 +1,73 @@
+<!doctype html>
+<!-- Manual/visual harness for Rift Horde: runs a stage straight away, without the title screen.
+     Serve the repo root and open /tests/harness/survivors.html
+       ?class=evoker      hero (a js/survivors/data/heroes.js key)
+       &realm=...         realm (default wild_frontiers)
+       &seed=1            run seed
+       &stress=500        spawn this many enemies around the hero at the start
+       &god=1             the hero can't fall
+       &at=600            start the clock at this many seconds (e.g. 895 for the boss)
+       &weapons=a,b       extra starting weapons     &level=8  their level
+       &autopick=1        level-up picks are taken for you (first card), for screenshots
+     window.harness = { scene, world } once it's running. -->
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<base href="/">
+<title>Rift Horde harness</title>
+<link rel="stylesheet" href="css/style.css">
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#game-container{display:block !important;width:100vw;height:100vh;height:100dvh}</style>
+</head>
+<body>
+<div id="game-container"></div>
+<script type="module">
+import { SkinManager } from '/js/ui/skin-manager.js';
+import { SceneManager } from '/js/tactical/scene-manager.js';
+import { watchLayout } from '/js/ui/layout.js';
+import { SurvivorsScene } from '/js/survivors/scene.js';
+import { spawnEnemy } from '/js/survivors/sim/combat.js';
+import { newWeaponSlot } from '/js/survivors/sim/weapons.js';
+import { refreshHero } from '/js/survivors/sim/hero.js';
+import { applyChoice } from '/js/survivors/sim/progression.js';
+
+const q = new URLSearchParams(location.search);
+watchLayout();
+const sm = new SkinManager();
+await sm.switchSkin('16x16_tiny_world');
+const container = document.getElementById('game-container');
+const scenes = new SceneManager(container, sm, () => { window.harness.exited = true; });
+const scene = new SurvivorsScene({
+    classKey: q.get('class') ?? 'evoker', realmId: q.get('realm') ?? 'wild_frontiers',
+    seed: Number(q.get('seed') ?? 1), meta: {},
+    onLeave: (where, result) => { window.harness.left = { where, result }; },
+});
+scenes.push(scene);
+const world = scene.world;
+if (q.get('at')) {
+    world.t = Number(q.get('at'));
+    world.director.nextElite = [180, 360, 540, 720].filter(t => t < world.t).length;
+    world.director.nextSwarm = Math.ceil(world.t / 150) * 150 + 150;
+}
+for (const id of (q.get('weapons') ?? '').split(',').filter(Boolean)) world.hero.weapons.push(newWeaponSlot(id));
+if (q.get('level')) for (const w of world.hero.weapons) w.level = Number(q.get('level'));
+refreshHero(world);
+if (q.get('god')) {
+    const h = world.hero;
+    Object.defineProperty(h, 'hp', { get: () => h.maxHp, set: () => {} });
+}
+const stress = Number(q.get('stress') ?? 0);
+for (let i = 0; i < stress; i++) {
+    const a = world.rng.next() * Math.PI * 2, r = 60 + world.rng.next() * 260;
+    spawnEnemy(world, world.waves.pool[i % world.waves.pool.length].kind, Math.cos(a) * r, Math.sin(a) * r);
+}
+if (q.get('autopick')) {
+    const pick = () => { while (world.choices) applyChoice(world, 0); requestAnimationFrame(pick); };
+    requestAnimationFrame(pick);
+}
+window.harness = { scenes, scene, world, sm, frames: 0, exited: false };
+const count = () => { window.harness.frames++; requestAnimationFrame(count); };
+requestAnimationFrame(count);
+</script>
+</body>
+</html>

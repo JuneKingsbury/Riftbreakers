@@ -13,12 +13,12 @@
 
 // Each tile repeats along the bar's edge at 1 CSS px per cell.
 // White highlight (2px): row 0 ~50% coverage, row 1 ~25% offset (a fading top-light).
-const TOP_MASK = [
+export const TOP_MASK = [
     [0.55, 0, 0.55, 0],
     [0, 0.45, 0, 0],
 ];
 // Black shadow (1px): single row, ~50% coverage.
-const BOT_MASK = [
+export const BOT_MASK = [
     [0, 0.4, 0, 0.4],
 ];
 
@@ -43,7 +43,7 @@ export function installBarDitherCss() {
 }
 
 // Timings of the recede, close to Rifthold's per-frame decay (fill ~0.25/frame, ghost ~0.05).
-const FILL_MS = 200, GHOST_MS = 900, GHOST_DELAY_MS = 120;
+export const FILL_MS = 200, GHOST_MS = 900, GHOST_DELAY_MS = 120;
 
 /**
  * Sets a live bar's fill to `pct` (0-100), and its color when given. When the value drops, the
