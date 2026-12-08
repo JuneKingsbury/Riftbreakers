@@ -1,6 +1,6 @@
 // The Rift Horde shop: permanent upgrades bought with gold earned in runs. Each rank adds
 // `per` to a hero stat at the start of every run (see heroMods in sim/hero.js); `reroll` and
-// `banish` give that many uses of each at level-ups. A rank costs more the higher it is, and
+// `banish` give that many uses of each at level-ups, and `revive` that many Second Winds. A rank costs more the higher it is, and
 // every rank bought anywhere makes the rest a little dearer. Heroes are bought in the shop too
 // (their `cost` in data/heroes.js).
 // `icon` is an effects sprite, or 'category:key' for any other skin sprite.
@@ -16,6 +16,7 @@ export const META_UPGRADES = {
     growth:    { name: 'Growth',    icon: 'xp_gain',        stat: 'growth', per: 0.05,  max: 5, base: 60,  text: v => `XP +${Math.round(v * 100)}%` },
     luck:      { name: 'Luck',      icon: 'items:hagglers_coin', stat: 'crit', per: 0.02, max: 3, base: 60, text: v => `Critical hit chance +${Math.round(v * 100)}%` },
     reroll:    { name: 'Reroll',    icon: 'spell_teleport', stat: 'reroll', per: 1,     max: 3, base: 100, text: v => `${v} reroll${v === 1 ? '' : 's'} of the level-up cards each run` },
+    revive:    { name: 'Second Wind', icon: 'spell_heal',   stat: 'revive', per: 1,     max: 1, base: 300, text: () => 'Once a run, rise again at half health when you fall' },
     banish:    { name: 'Banish',    icon: 'danger',         stat: 'banish', per: 1,     max: 2, base: 120, text: v => `Banish ${v} card${v === 1 ? '' : 's'} each run: it never comes up again` },
 };
 

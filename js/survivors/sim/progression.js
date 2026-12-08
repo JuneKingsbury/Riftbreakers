@@ -1,6 +1,6 @@
 // XP, level-ups and the three-card picks. A level-up (or a chest) queues a pick; the world
 // stops stepping while one is open (world.choices), and applyChoice closes it.
-import { WEAPONS, WEAPON_IDS, levelDelta, deltaText } from '../data/weapons.js';
+import { WEAPONS, WEAPON_IDS, EVOLUTIONS, levelDelta, deltaText } from '../data/weapons.js';
 import { PASSIVES, PASSIVE_IDS } from '../data/passives.js';
 import { MAX_WEAPONS, MAX_PASSIVES, WEAPON_MAX_LEVEL, xpToNext } from '../data/economy.js';
 import { newWeaponSlot } from './weapons.js';
@@ -34,8 +34,10 @@ export function rollChoices(world) {
     const h = world.hero, banned = world.banished;
     const cands = [];
     const owned = new Map(h.weapons.map(w => [w.id, w]));
+    // A weapon that evolved is gone from the pool: its evolution holds its slot.
+    const evolvedFrom = new Set(h.weapons.filter(w => WEAPONS[w.id].evolved).map(w => WEAPONS[w.id].from));
     for (const id of WEAPON_IDS) {
-        if (banned.has(id)) continue;
+        if (banned.has(id) || evolvedFrom.has(id)) continue;
         const w = owned.get(id);
         if (w && w.level < WEAPON_MAX_LEVEL) cands.push({ type: 'weapon', id, level: w.level + 1, weight: 1 });
         else if (!w && h.weapons.length < MAX_WEAPONS) cands.push({ type: 'weapon', id, level: 1, weight: 0.8 });
@@ -96,6 +98,35 @@ export function applyChoice(world, index) {
     world.picks.push(c.type === 'weapon' || c.type === 'passive' ? `${c.id}@${c.level}` : c.type);
     emit(world, { type: 'pick', choice: c });
     openPick(world);
+    return true;
+}
+
+/** The first weapon ready to evolve (top level, paired passive held), as [slot, evolution id]. */
+export function readyToEvolve(world) {
+    const h = world.hero;
+    for (const w of h.weapons) {
+        if (WEAPONS[w.id].evolved || w.level < WEAPON_MAX_LEVEL) continue;
+        const found = Object.entries(EVOLUTIONS).find(([, e]) => e.from === w.id);
+        if (found && h.passives.some(p => p.id === found[1].passive)) return [w, found[0]];
+    }
+    return null;
+}
+
+/** Evolves the first weapon that is ready (from a chest). Returns whether one did. */
+export function evolveWeapon(world) {
+    const ready = readyToEvolve(world);
+    if (!ready) return false;
+    const [slot, id] = ready;
+    const from = slot.id;
+    slot.id = id;
+    slot.level = 1;
+    slot.on = false;
+    slot.timer = 0.2;
+    slot.beams = [];
+    refreshHero(world);
+    world.evolved.push(id);
+    world.picks.push(`evolve:${id}`);
+    emit(world, { type: 'evolve', from, id, name: WEAPONS[id].name, fromName: WEAPONS[from].name });
     return true;
 }
 

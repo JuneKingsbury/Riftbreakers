@@ -5,10 +5,10 @@ import assert from 'node:assert/strict';
 
 import { createWorld, step, snapshotHash, setView, endStage } from '../../js/survivors/sim/world.js';
 import { applyChoice, rollChoices, banishChoice } from '../../js/survivors/sim/progression.js';
-import { spawnEnemy, hitEnemy } from '../../js/survivors/sim/combat.js';
+import { spawnEnemy, hitEnemy, dropGem } from '../../js/survivors/sim/combat.js';
 import { newWeaponSlot } from '../../js/survivors/sim/weapons.js';
 import { refreshHero } from '../../js/survivors/sim/hero.js';
-import { WEAPON_IDS } from '../../js/survivors/data/weapons.js';
+import { WEAPON_IDS, EVOLUTIONS } from '../../js/survivors/data/weapons.js';
 import { PASSIVES } from '../../js/survivors/data/passives.js';
 import { STEP, CAPS, MAX_WEAPONS, MAX_PASSIVES, WEAPON_MAX_LEVEL, BOSS_AT } from '../../js/survivors/data/economy.js';
 
@@ -274,4 +274,48 @@ test('a hero at no health falls, and the stage ends', () => {
     const t = w.t;
     step(w, { x: 1, y: 0 });
     assert.equal(w.t, t, 'nothing steps after the end');
+});
+
+test('a top-level weapon with its passive evolves when a chest opens, and leaves the pool', () => {
+    const w = bareWorld();
+    const slot = newWeaponSlot('fire_bolt');
+    slot.level = WEAPON_MAX_LEVEL;
+    w.hero.weapons.push(slot);
+    w.hero.passives.push({ id: EVOLUTIONS.sunfire_barrage.passive, level: 1 });
+    refreshHero(w);
+    const before = slot.stats.dmg;
+    dropGem(w, 0, 0, 0, 'chest');
+    step(w, { x: 0, y: 0 });
+    assert.equal(slot.id, 'sunfire_barrage');
+    assert.ok(slot.stats.dmg > before, 'stronger than the top-level weapon');
+    assert.equal(w.choices, null, 'the chest went to the evolution, not a pick');
+    assert.deepEqual(w.evolved, ['sunfire_barrage']);
+    for (let i = 0; i < 30; i++) assert.ok(!rollChoices(w).some(c => c.id === 'fire_bolt' || c.id === 'sunfire_barrage'));
+});
+
+test('without its passive, a top-level weapon does not evolve and the chest holds a pick', () => {
+    const w = bareWorld();
+    const slot = newWeaponSlot('fire_bolt');
+    slot.level = WEAPON_MAX_LEVEL;
+    w.hero.weapons.push(slot);
+    refreshHero(w);
+    dropGem(w, 0, 0, 0, 'chest');
+    step(w, { x: 0, y: 0 });
+    assert.equal(slot.id, 'fire_bolt');
+    assert.ok(w.choices, 'a pick instead');
+});
+
+test('Second Wind brings the hero back once, clearing room around it', () => {
+    const w = bareWorld({ meta: { revive: 1 } });
+    const e = spawnEnemy(w, { ...kindOf(w), contact: 500, speed: 0, hp: 50 }, 0, 0);
+    w.hero.hp = 1;
+    step(w, { x: 0, y: 0 });
+    assert.ok(!w.over, 'rose again');
+    assert.ok(w.hero.hp >= w.hero.maxHp * 0.5 - 1);
+    assert.ok(!e.alive, 'the blast cleared the crowd');
+    w.hero.iframes = 0;
+    spawnEnemy(w, { ...kindOf(w), contact: 500, speed: 0, hp: 5000 }, 0, 0);
+    w.hero.hp = 1;
+    step(w, { x: 0, y: 0 });
+    assert.ok(w.over, 'only once a run');
 });

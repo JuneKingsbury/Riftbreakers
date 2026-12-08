@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { SpatialHash } from '../../js/survivors/sim/spatial-hash.js';
 import { compose, crowdMotion, motionState, stamp, MOTION } from '../../js/systems/sprite-motion.js';
 import { Particles2D } from '../../js/systems/particles-2d.js';
-import { keyVector, stickVector, STICK_RADIUS, STICK_DEAD } from '../../js/survivors/input.js';
+import { keyVector, stickVector, dragStick, STICK_RADIUS, STICK_DEAD } from '../../js/survivors/input.js';
 import { viewScale, MIN_VIEW_PORTRAIT, MIN_VIEW_LANDSCAPE } from '../../js/survivors/render/renderer2d.js';
 import { abilityColors, projectileSprite, impactSprite, elementPalette, elementProjectileSprite, elementImpactSprite } from '../../js/tactical/fx-presets.js';
 import { ABILITIES } from '../../js/tactical/abilities.js';
@@ -96,4 +96,17 @@ test('element-keyed effect lookups match what abilities of that element use', ()
     }
     assert.equal(elementProjectileSprite('fire', 'shot'), 'projectile_arrow');
     assert.equal(elementPalette('nonsense'), null);
+});
+
+test('the joystick stays where the finger landed, unless set to follow it', () => {
+    const fixed = dragStick({ x0: 100, y0: 100, x: 100, y: 100 }, 400, 100);
+    assert.deepEqual([fixed.x0, fixed.y0], [100, 100], 'anchored');
+    // Turning back from far out works straight away: anchored, the vector flips at once.
+    assert.ok(stickVector(fixed.x - fixed.x0, 0).x > 0.99);
+    const back = dragStick(fixed, 60, 100);
+    assert.ok(stickVector(back.x - back.x0, 0).x < 0);
+
+    const follow = dragStick({ x0: 100, y0: 100, x: 100, y: 100 }, 400, 100, true);
+    assert.ok(follow.x0 > 100, 'the ring trails the finger');
+    assert.ok(Math.abs((follow.x - follow.x0) - STICK_RADIUS * 1.4) < 1e-9);
 });

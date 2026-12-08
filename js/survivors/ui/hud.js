@@ -17,7 +17,7 @@ export function formatTime(sec) {
 }
 
 export class Hud {
-    constructor(root, skin, { onPause, touch }) {
+    constructor(root, skin, { onPause, onSpeed, speed = 1, touch }) {
         this.skin = skin;
         this.el = document.createElement('div');
         this.el.className = 'rh-hud';
@@ -28,7 +28,7 @@ export class Hud {
                 <span class="rh-stat" data-k="kills"></span>
                 <span class="rh-time" data-k="time">0:00</span>
                 <span class="rh-stat" data-k="gold"></span>
-                <span style="width:34px"></span>
+                <span style="width:76px"></span>
             </div>
             <div class="rh-slots"></div>
             <div class="rh-boss"><div class="n"></div><div class="bar bar-fx-track"><b class="bar-fx-ghost"></b><i class="bar-fx"></i></div></div>`;
@@ -40,16 +40,30 @@ export class Hud {
         this.pauseBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
         this.pauseBtn.addEventListener('click', () => onPause());
         root.appendChild(this.pauseBtn);
+        // Game speed: 1x or 2x, a tap (or F) switches.
+        this.speedBtn = document.createElement('button');
+        this.speedBtn.className = 'rh-pause-btn rh-speed-btn';
+        this.speedBtn.addEventListener('pointerdown', (e) => e.stopPropagation());
+        this.speedBtn.addEventListener('click', () => onSpeed?.());
+        root.appendChild(this.speedBtn);
+        this.setSpeed(speed);
         this.banner = document.createElement('div');
         this.banner.className = 'rh-banner';
         root.appendChild(this.banner);
         this.hint = document.createElement('div');
         this.hint.className = 'rh-hint';
         this.hint.textContent = touch ? 'Touch and drag anywhere to move. Your weapons fire on their own.'
-            : 'Move with WASD or the arrow keys. Your weapons fire on their own. Esc pauses.';
+            : 'Move with WASD or the arrow keys. Your weapons fire on their own. Esc pauses, F doubles the speed.';
         root.appendChild(this.hint);
         this._last = {};
         this._bannerKey = '';
+    }
+
+    /** Shows the current game speed on its button (lit up at 2x). */
+    setSpeed(speed) {
+        this.speedBtn.textContent = `${speed}×`;
+        this.speedBtn.title = speed > 1 ? 'Back to normal speed (F)' : 'Double speed (F)';
+        this.speedBtn.classList.toggle('on', speed > 1);
     }
 
     _set(key, el, text) {
@@ -81,9 +95,9 @@ export class Hud {
         if (this._last.slots !== slotKey) {
             this._last.slots = slotKey;
             const box = this.el.querySelector('.rh-slots');
-            box.innerHTML = h.weapons.map(w => `<div class="rh-slot" title="${esc(WEAPONS[w.id].name)}"><canvas data-icon="${WEAPONS[w.id].icon}"></canvas><b>${w.level}</b></div>`).join('')
+            box.innerHTML = h.weapons.map(w => `<div class="rh-slot${WEAPONS[w.id].evolved ? ' evo' : ''}"><canvas data-icon="${WEAPONS[w.id].icon}"></canvas><b>${WEAPONS[w.id].evolved ? '★' : w.level}</b></div>`).join('')
                 + (h.passives.length ? '<div style="width:6px"></div>' : '')
-                + h.passives.map(p => `<div class="rh-slot p" title="${esc(PASSIVES[p.id].name)}"><canvas data-icon="${PASSIVES[p.id].icon}"></canvas><b>${p.level}</b></div>`).join('');
+                + h.passives.map(p => `<div class="rh-slot p"><canvas data-icon="${PASSIVES[p.id].icon}"></canvas><b>${p.level}</b></div>`).join('');
             paintIcons(box, this.skin);
         }
 
@@ -114,6 +128,7 @@ export class Hud {
     destroy() {
         this.el.remove();
         this.pauseBtn.remove();
+        this.speedBtn.remove();
         this.banner.remove();
         this.hint.remove();
     }

@@ -9,6 +9,11 @@ import { UnitSprites } from '../../tactical/unit-sprites.js';
 import { outline, silhouette } from '../../systems/canvas-sprite.js';
 
 const ELITE_RING = '#ffcc44';
+/** Enemy shots are ringed twice, inner then outer, so they read at a glance. */
+export const SHOT_RINGS = ['#000000', '#ff2a2a'];
+/** The hero's arrows are ringed the same way in white (gold once evolved), with no glow. */
+export const HERO_ARROW_RINGS = ['#000000', '#ffffff'];
+export const EVOLVED_ARROW_RINGS = ['#000000', '#ffd84a'];
 const BOSS_RING = '#ff4444';
 
 export class SpriteBank {
@@ -60,6 +65,26 @@ export class SpriteBank {
         if (!src || !(src.naturalWidth || src.width)) return null;
         this.hero = { img: src, sil: silhouette(src) };
         return this.hero;
+    }
+
+    /**
+     * An effects sprite ringed twice, `inner` then `outer` (enemy arrows: black then red; the
+     * hero's arrows: black then white). Cached per sprite and colours; null while loading.
+     */
+    ringed(key, inner, outer) {
+        const k = key + inner + outer;
+        this._ringed ??= new Map();
+        if (this._ringed.has(k)) return this._ringed.get(k);
+        const src = this.effect(key);
+        if (!src) return null;
+        const img = outline(outline(src, inner), outer);
+        this._ringed.set(k, img);
+        return img;
+    }
+
+    /** The arrow enemies shoot: the arrow art ringed SHOT_RINGS, or null while loading. */
+    shotArrow() {
+        return this.ringed('projectile_arrow', SHOT_RINGS[0], SHOT_RINGS[1]);
     }
 
     /** An effects sprite ('effects' category), or null. */

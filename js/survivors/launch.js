@@ -6,13 +6,15 @@ import { SceneManager } from '../tactical/scene-manager.js';
 import { UnitSprites } from '../tactical/unit-sprites.js';
 import { CHAINS } from '../run/data/realms.js';
 import { HEROES, HERO_IDS, heroAppearance, heroStats } from './data/heroes.js';
-import { WEAPONS } from './data/weapons.js';
+import { WEAPONS, EVOLUTIONS } from './data/weapons.js';
+import { PASSIVES } from './data/passives.js';
+import { WEAPON_MAX_LEVEL } from './data/economy.js';
 import { SURVIVOR_REALMS } from './data/realms.js';
 import { META_UPGRADES, META_IDS, upgradeCost } from './data/meta.js';
 import { loadMeta, loadStats, buyUpgrade, refundUpgrades, buyHero } from './save.js';
 import { SurvivorsScene } from './scene.js';
 import { formatTime } from './ui/hud.js';
-import { paintIcons } from './ui/style.js';
+import { paintIcons, installStyles } from './ui/style.js';
 
 const PICK_KEY = 'riftbreakers_survivors_pick';
 
@@ -28,6 +30,7 @@ function savePick(p) {
  * play. Starting hides the title (onStart); leaving goes back to it (onExit).
  */
 export function launchSurvivors(gameEl, skinManager, { onStart, onExit } = {}) {
+    installStyles();
     const modal = new Modal(320);
     const sprites = new UnitSprites(skinManager);
     const pick = { hero: 'warden', realm: SURVIVOR_REALMS[0], ...loadPick() };
@@ -53,20 +56,24 @@ export function launchSurvivors(gameEl, skinManager, { onStart, onExit } = {}) {
             const open = meta.heroes.includes(id);
             const sel = id === pick.hero;
             const cost = HEROES[id].cost;
-            return `<button data-hero="${id}" style="${BTN}width:auto;flex:1 1 0;min-width:72px;max-width:96px;padding:6px 4px;text-align:center;
+            // A badge for each realm this hero has cleared.
+            const clears = SURVIVOR_REALMS.filter(r => (meta.cleared[r] ?? []).includes(id)).length;
+            return `<button data-hero="${id}" data-tip="${esc(`${titleCase(id)}\n${HEROES[id].blurb}${clears ? `\nRealms cleared: ${clears} of ${SURVIVOR_REALMS.length}` : ''}`)}" style="${BTN}width:auto;flex:1 1 0;min-width:72px;max-width:96px;padding:6px 4px;text-align:center;
                 ${sel ? 'border-color:#fc6;background:#1c1a30;' : ''}">
                 <canvas data-hero="${id}" width="36" height="36" style="width:36px;height:36px;image-rendering:pixelated;display:block;margin:0 auto 2px;${open ? '' : 'filter:brightness(0.35);'}"></canvas>
                 <div style="font-size:11px;${sel ? 'color:#fc6;' : open ? '' : 'color:#778;'}">${esc(titleCase(id))}</div>
-                ${open ? '' : `<div style="font-size:10px;color:#fc8;">◆ ${cost}</div>`}</button>`;
+                ${open ? (clears ? `<div style="font-size:10px;color:#7f7;">✓ ${clears}</div>` : '') : `<div style="font-size:10px;color:#fc8;">◆ ${cost}</div>`}</button>`;
         }).join('');
         const realmRows = SURVIVOR_REALMS.map(id => {
             const open = meta.realms.includes(id);
             const sel = id === pick.realm;
-            const cleared = (meta.cleared[id] ?? []).length;
+            const clearedBy = meta.cleared[id] ?? [];
+            const cleared = clearedBy.length;
             const best = meta.best[id];
+            const thisHero = clearedBy.includes(pick.hero);
             return `<button data-realm="${id}" ${open ? '' : 'disabled'} style="${BTN}text-align:left;${sel ? 'border-color:#fc6;' : ''}${open ? '' : 'opacity:0.4;'}">
                 <span style="${sel ? 'color:#fc6;' : ''}">${esc(CHAINS[id]?.name ?? id)}</span>
-                <span style="float:right;font-size:10px;color:#889;">${open ? (cleared ? `✓ cleared · ` : '') + (best ? `best ${formatTime(best)}` : 'new') : 'locked'}</span></button>`;
+                <span style="float:right;font-size:10px;color:#889;">${open ? (cleared ? `<span style="color:${thisHero ? '#7f7' : '#889'}">✓ ${cleared}/${HERO_IDS.length} heroes</span> · ` : '') + (best ? `best ${formatTime(best)}` : 'new') : 'locked'}</span></button>`;
         }).join('');
         const sig = WEAPONS[hero.signature];
         const owned = meta.heroes.includes(pick.hero);
@@ -86,7 +93,10 @@ export function launchSurvivors(gameEl, skinManager, { onStart, onExit } = {}) {
             ${realmRows}
             ${owned ? `<button data-go="play" style="${BTN}${BTN_GOLD}text-align:center;font-weight:bold;font-size:14px;margin-top:10px;">Enter the rift</button>`
                 : `<button data-go="buy" ${meta.gold >= hero.cost ? '' : 'disabled'} style="${BTN}${meta.gold >= hero.cost ? BTN_GOLD : 'opacity:0.5;'}text-align:center;font-weight:bold;font-size:14px;margin-top:10px;">Recruit the ${esc(titleCase(pick.hero))} for ◆ ${hero.cost}${meta.gold >= hero.cost ? '' : ` (you have ${meta.gold})`}</button>`}
-            <button data-go="shop" style="${BTN}text-align:center;margin-top:6px;">Shop <span style="color:#fc8">◆ ${meta.gold}</span></button>
+            <div style="display:flex;gap:6px;margin-top:6px;">
+                <button data-go="shop" style="${BTN}text-align:center;">Shop <span style="color:#fc8">◆ ${meta.gold}</span></button>
+                <button data-go="collection" style="${BTN}text-align:center;">Evolutions <span style="color:#ffd84a">★ ${meta.discovered.length}/${Object.keys(EVOLUTIONS).length}</span></button>
+            </div>
             ${stats.runs ? `<div style="color:#667;font-size:10px;margin-top:8px;">Runs: ${stats.runs} · Cleared: ${stats.clears} · Defeated: ${stats.kills.toLocaleString()}</div>` : ''}`,
         { width: 440, view: 'main', onClose: () => modal.destroy() });
         drawHeroes(body);
@@ -96,6 +106,27 @@ export function launchSurvivors(gameEl, skinManager, { onStart, onExit } = {}) {
         body.querySelector('[data-go="play"]')?.addEventListener('click', () => start());
         body.querySelector('[data-go="buy"]')?.addEventListener('click', () => { if (buyHero(pick.hero)) showMain(); });
         body.querySelector('[data-go="shop"]').addEventListener('click', () => showShop());
+        body.querySelector('[data-go="collection"]').addEventListener('click', () => showCollection());
+    };
+
+    // Every evolution and its recipe. Ones not yet seen keep their name a secret.
+    const showCollection = () => {
+        const meta = loadMeta();
+        const rows = Object.entries(EVOLUTIONS).map(([id, e]) => {
+            const seen = meta.discovered.includes(id);
+            const from = WEAPONS[e.from], passive = PASSIVES[e.passive];
+            const tip = seen ? `${e.name}\n${e.desc}` : `???\nTake ${from.name} to level ${WEAPON_MAX_LEVEL}, hold ${passive.name}, and open an elite's chest.`;
+            return `<div class="rh-build-row${seen ? ' evolved' : ''}" data-tip="${esc(tip)}">
+                <canvas data-icon="${esc(from.icon)}"></canvas><span style="color:#667">+</span><canvas data-icon="${esc(passive.icon)}"></canvas>
+                <span style="color:#667">→</span><span class="nm">${seen ? esc(e.name) : '???'}</span>
+                <span class="pips" style="color:#889">${esc(from.name)} + ${esc(passive.name)}</span></div>`;
+        }).join('');
+        const body = modal.show(`
+            <div style="color:#ffd84a;font-weight:bold;font-size:16px;margin-bottom:2px;">Evolutions</div>
+            <div style="color:#99a;font-size:11px;margin-bottom:8px;line-height:1.5;">Take a weapon to level ${WEAPON_MAX_LEVEL} while holding its passive,
+                then open an elite's chest: the weapon evolves. Found: ${meta.discovered.length} of ${Object.keys(EVOLUTIONS).length}.</div>
+            ${rows}`, { width: 460, view: 'collection', returnTo: 'main', onBack: () => showMain() });
+        paintIcons(body, skinManager);
     };
 
     const showShop = () => {

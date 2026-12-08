@@ -16,7 +16,7 @@ import { elementPalette, elementProjectileSprite, HP_BAR_COLORS, POISON_COLORS }
 import { WEAPONS } from '../data/weapons.js';
 import { GEM_TIERS, PICKUP_SPRITES } from '../data/economy.js';
 import { gemTier } from '../sim/combat.js';
-import { SpriteBank } from './sprite-bank.js';
+import { SpriteBank, SHOT_RINGS, HERO_ARROW_RINGS, EVOLVED_ARROW_RINGS } from './sprite-bank.js';
 import { Ground } from './ground.js';
 import { Fx2D } from './fx2d.js';
 import { STICK_RADIUS } from '../input.js';
@@ -27,6 +27,10 @@ export const MIN_VIEW_LANDSCAPE = 250;    // world px top to bottom, everything 
 const HERO_SIZE = 16;
 const BAR_W = 34, BAR_H = 5;              // the battle view's unit bars (.tac3d-bar), CSS px
 const STATUS_MOTES_PER_FRAME = 40;
+// Enemy arrows are drawn a little bigger than the hero's, so they're easy to see coming (world px).
+const ENEMY_ARROW_SIZE = 13;
+// Arrow Rain's arrows come down steeply, a little slanted (radians; the art points right).
+const ARROW_FALL = Math.PI / 2 - 0.25;
 const SHADOW = (() => {
     if (typeof document === 'undefined') return null;
     const c = document.createElement('canvas');
@@ -234,8 +238,10 @@ export class Renderer2D {
                     const ph = ((now / 260 + i * 0.27 + z.i * 0.13) % 1);
                     const ax = z.x + Math.sin(i * 2.3 + z.i) * z.r * 0.7, ay = z.y + Math.cos(i * 1.7 + z.i) * z.r * 0.5;
                     ctx.save();
-                    ctx.translate(ax, ay - (1 - ph) * 26);
-                    ctx.rotate(Math.PI * 0.75);
+                    // Dropping in at a slant, head first, along the angle they're drawn at.
+                    const fall = (1 - ph) * 26;
+                    ctx.translate(ax - Math.cos(ARROW_FALL) * fall, ay - Math.sin(ARROW_FALL) * fall);
+                    ctx.rotate(ARROW_FALL);
                     ctx.globalAlpha = fade * (ph < 0.85 ? 1 : (1 - ph) / 0.15);
                     ctx.drawImage(arrow, -5, -5, 10, 10);
                     ctx.restore();
@@ -481,20 +487,47 @@ export class Renderer2D {
             const def = WEAPONS[ws[p.slot]?.id];
             if (!def) continue;
             const key = p.boomerang ? (def.icon ?? 'slash') : def.sprite ?? elementProjectileSprite(def.element, def.motion === 'shot' ? 'shot' : 'cast');
-            const img = this.bank.effect(key);
             const colors = elementPalette(def.element) ?? ['#fff', '#ccc'];
+            if (key === 'projectile_arrow') {
+                // Arrows: no glow, just the arrow ringed black then white (gold once evolved),
+                // as enemy arrows are ringed black then red.
+                const rings = def.evolved ? EVOLVED_ARROW_RINGS : HERO_ARROW_RINGS;
+                const arrow = this.bank.ringed(key, rings[0], rings[1]);
+                if (arrow) {
+                    const as = 10 * (arrow.width / 16);
+                    ctx.save();
+                    ctx.translate(x, y);
+                    ctx.rotate(Math.atan2(p.vy, p.vx));     // art points right: head first
+                    ctx.drawImage(arrow, -as / 2, -as / 2, as, as);
+                    ctx.restore();
+                }
+                continue;
+            }
+            const img = this.bank.effect(key);
             const size = Math.max(10, (p.stats.size ?? 5) * 2);
             ctx.globalCompositeOperation = 'lighter';
             ctx.globalAlpha = 0.45;
             ctx.fillStyle = colors[1] ?? colors[0];
             ctx.beginPath(); ctx.arc(x, y, size * 0.45, 0, Math.PI * 2); ctx.fill();
+            if (def.evolved) {
+                // Evolved weapons burn gold around their own colour.
+                ctx.globalAlpha = 0.35;
+                ctx.fillStyle = '#ffd84a';
+                ctx.beginPath(); ctx.arc(x, y, size * 0.7, 0, Math.PI * 2); ctx.fill();
+            }
             ctx.globalCompositeOperation = 'source-over';
             ctx.globalAlpha = 1;
             if (img) {
                 ctx.save();
                 ctx.translate(x, y);
-                // Arrow art points up-right (45°); blades spin; spells are drawn as they are.
-                ctx.rotate(p.boomerang ? p.spin : Math.atan2(p.vy, p.vx) + (key === 'projectile_arrow' ? Math.PI / 4 : 0));
+                // Projectile art points right (as the battle view draws it), so its angle is the
+                // flight direction and the head leads. Blades spin.
+                if (def.look === 'orb') {
+                    // A round spirit: no heading to show, so it bobs and pulses as it drifts.
+                    const t = this.lastNow / 140 + p.i;
+                    ctx.translate(0, Math.sin(t) * 1.2);
+                    ctx.scale(1 + 0.08 * Math.sin(t * 1.7), 1 + 0.08 * Math.sin(t * 1.7));
+                } else ctx.rotate(p.boomerang ? p.spin : Math.atan2(p.vy, p.vx));
                 ctx.drawImage(img, -size / 2, -size / 2, size, size);
                 ctx.restore();
             } else {
@@ -507,9 +540,12 @@ export class Renderer2D {
         }
     }
 
-    // Enemy shots: arrows from archers, dark orbs from casters and bosses.
+    // Enemy shots: arrows from archers, dark orbs from casters and bosses. Each is ringed twice,
+    // black then bright red (SHOT_RINGS), so it stands out against any ground and any crowd.
     _drawShots(ctx, view, alpha) {
-        const arrow = this.bank.effect('projectile_arrow');
+        const arrow = this.bank.shotArrow();
+        // The ringed arrow is 4px wider than the 16px art: draw it so the arrow keeps its size.
+        const as = arrow ? ENEMY_ARROW_SIZE * (arrow.width / 16) : 0;
         for (const s of this.world.pools.shots.items) {
             if (!s.alive) continue;
             const x = s.px + (s.x - s.px) * alpha, y = s.py + (s.y - s.py) * alpha;
@@ -517,8 +553,8 @@ export class Renderer2D {
             if (s.arrow && arrow) {
                 ctx.save();
                 ctx.translate(x, y);
-                ctx.rotate(Math.atan2(s.vy, s.vx) + Math.PI / 4);
-                ctx.drawImage(arrow, -5, -5, 10, 10);
+                ctx.rotate(Math.atan2(s.vy, s.vx));     // art points right: head first
+                ctx.drawImage(arrow, -as / 2, -as / 2, as, as);
                 ctx.restore();
                 continue;
             }
@@ -526,9 +562,14 @@ export class Renderer2D {
             ctx.globalCompositeOperation = 'lighter';
             ctx.globalAlpha = 0.5;
             ctx.fillStyle = '#ff3a6a';
-            ctx.beginPath(); ctx.arc(x, y, r * 1.6, 0, Math.PI * 2); ctx.fill();
+            ctx.beginPath(); ctx.arc(x, y, r * 1.6 + 2, 0, Math.PI * 2); ctx.fill();
             ctx.globalCompositeOperation = 'source-over';
             ctx.globalAlpha = 1;
+            // Outer red ring, inner black ring, then the dark core with its glint.
+            ctx.fillStyle = SHOT_RINGS[1];
+            ctx.beginPath(); ctx.arc(x, y, r + 2, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = SHOT_RINGS[0];
+            ctx.beginPath(); ctx.arc(x, y, r + 1, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#2a0a1a';
             ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#ff9ab0';

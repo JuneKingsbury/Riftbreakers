@@ -6,6 +6,7 @@ import { SURVIVOR_REALMS } from './data/realms.js';
 
 const META_KEY = 'riftbreakers_survivors_meta';
 const STATS_KEY = 'riftbreakers_survivors_stats';
+const OPTIONS_KEY = 'riftbreakers_survivors_options';
 
 const store = () => globalThis.localStorage ?? null;
 
@@ -16,6 +17,7 @@ function defaultMeta() {
         realms: [SURVIVOR_REALMS[0]],
         cleared: {},          // realmId -> [classKey]
         best: {},             // realmId -> longest time survived, seconds
+        discovered: [],       // evolution ids seen in any run (the collection)
     };
 }
 
@@ -41,16 +43,19 @@ export function loadStats() {
 
 /**
  * Banks a finished stage (world.result): its gold, a clear (which opens the next realm), the
- * best time and lifetime stats. Returns { meta, stats, unlocked } (unlocked: a realm id or null).
+ * best time, newly seen evolutions and lifetime stats. Returns { meta, stats, unlocked (a stage
+ * id or null), firstClear (this hero's first clear of this stage), discovered (new evolution ids) }.
  */
 export function recordRun(result) {
     const m = loadMeta();
     m.gold += result.gold;
     m.best[result.realmId] = Math.max(m.best[result.realmId] ?? 0, Math.floor(result.time));
-    let unlocked = null;
+    const discovered = (result.evolved ?? []).filter(id => !m.discovered.includes(id));
+    m.discovered.push(...discovered);
+    let unlocked = null, firstClear = false;
     if (result.cleared) {
         const list = m.cleared[result.realmId] ?? (m.cleared[result.realmId] = []);
-        if (!list.includes(result.classKey)) list.push(result.classKey);
+        if (!list.includes(result.classKey)) { list.push(result.classKey); firstClear = true; }
         const next = SURVIVOR_REALMS[SURVIVOR_REALMS.indexOf(result.realmId) + 1];
         if (next && !m.realms.includes(next)) { m.realms.push(next); unlocked = next; }
     }
@@ -62,7 +67,7 @@ export function recordRun(result) {
     st.bestLevel = Math.max(st.bestLevel, result.level);
     st.goldEarned += result.gold;
     try { store()?.setItem(STATS_KEY, JSON.stringify(st)); } catch { /* ignore */ }
-    return { meta: m, stats: st, unlocked };
+    return { meta: m, stats: st, unlocked, firstClear, discovered };
 }
 
 /** Buys the next rank of a shop upgrade. Returns the new meta, or null if it can't. */
@@ -98,4 +103,21 @@ export function refundUpgrades() {
     m.upgrades = {};
     saveMeta(m);
     return m;
+}
+
+// ---- Options --------------------------------------------------------------------------------
+
+/** Player options: { stickFollow (the touch joystick trails the finger; off by default),
+ *  speed (game speed, 1 or 2) }. */
+export function loadOptions() {
+    const base = { stickFollow: false, speed: 1 };
+    try { return { ...base, ...JSON.parse(store()?.getItem(OPTIONS_KEY) ?? '{}') }; }
+    catch { return base; }
+}
+
+export function saveOption(key, value) {
+    const o = loadOptions();
+    o[key] = value;
+    try { store()?.setItem(OPTIONS_KEY, JSON.stringify(o)); } catch { /* ignore */ }
+    return o;
 }

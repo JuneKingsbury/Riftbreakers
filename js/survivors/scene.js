@@ -18,9 +18,11 @@ import { LevelUpPicker } from './ui/levelup.js';
 import { installStyles, paintIcons } from './ui/style.js';
 import { BossCard } from './ui/boss-card.js';
 import { barHtml } from '../ui/bar-fx.js';
-import { recordRun } from './save.js';
+import { recordRun, loadOptions, saveOption } from './save.js';
 
-const MAX_STEPS_PER_FRAME = 5;
+const MAX_STEPS_PER_FRAME = 5;      // at 1x; at 2x the frame may take twice as many
+/** The game speeds the speed button cycles through. */
+export const SPEEDS = [1, 2];
 
 export class SurvivorsScene {
     /**
@@ -58,8 +60,11 @@ export class SurvivorsScene {
             onPick: (i) => this.picker.pick(i),
             blocked: () => this.paused || this.picker.isOpen || this.ended,
             onLostFocus: () => { if (!this.picker.isOpen && !this.ended) this.pause(); },
+            follow: loadOptions().stickFollow,
+            onSpeed: () => this.toggleSpeed(),
         });
-        this.hud = new Hud(root, skin, { onPause: () => this.togglePause(), touch: isTouch() });
+        this.speed = SPEEDS.includes(loadOptions().speed) ? loadOptions().speed : 1;
+        this.hud = new Hud(root, skin, { onPause: () => this.togglePause(), onSpeed: () => this.toggleSpeed(), speed: this.speed, touch: isTouch() });
         this.picker = new LevelUpPicker(root, skin, {
             onPick: (i) => { applyChoice(this.world, i); this._syncPicker(); },
             onReroll: () => { rerollChoices(this.world); this._syncPicker(true); },
@@ -70,6 +75,10 @@ export class SurvivorsScene {
             const n = this.world.boss?.phases.length ?? 0;
             const v = ev.e ? this.renderer.bank.kind(ev.e.k, 0) : null;
             this.bossCard.show({ name: ev.name, sub: n ? `${n + 1} phases` : 'The master of this realm', sprite: v?.img ?? null });
+        };
+        this.renderer.fx.onEvolve = (ev) => {
+            const img = this.skin?.getSprite('effects', WEAPONS[ev.id].icon);
+            this.bossCard.show({ name: `${ev.name}!`, sub: `${ev.fromName} has evolved`, sprite: img ?? null, tone: 'gold' });
         };
         this.modal = new Modal(400);
         this._onResize = () => this._fit();
@@ -118,11 +127,12 @@ export class SurvivorsScene {
         const w = this.world, h = w.hero;
         // Each weapon and passive is a row with its tip (what it does, its stats, the next level):
         // hover with a mouse, or hold with a finger.
-        const row = (icon, name, level, max, tip) => `<div class="rh-build-row" data-tip="${esc(tip)}">
+        const row = (icon, name, level, max, tip, evolved = false) => `<div class="rh-build-row${evolved ? ' evolved' : ''}" data-tip="${esc(tip)}">
                 <canvas data-icon="${esc(icon)}"></canvas><span class="nm">${esc(name)}</span>
-                <span class="pips">${'●'.repeat(level)}<span style="color:#445">${'○'.repeat(Math.max(0, max - level))}</span></span></div>`;
-        const weapons = h.weapons.map(x => row(WEAPONS[x.id].icon, WEAPONS[x.id].name, x.level, WEAPON_MAX_LEVEL, weaponTip(x.id, x.level, x.stats))).join('');
-        const passives = h.passives.map(p => row(PASSIVES[p.id].icon, PASSIVES[p.id].name, p.level, PASSIVES[p.id].max, passiveTip(p.id, p.level))).join('');
+                <span class="pips">${evolved ? '★ evolved' : `${'●'.repeat(level)}<span style="color:#445">${'○'.repeat(Math.max(0, max - level))}</span>`}</span></div>`;
+        const weapons = h.weapons.map(x => row(WEAPONS[x.id].icon, WEAPONS[x.id].name, x.level, WEAPON_MAX_LEVEL,
+            weaponTip(x.id, x.level, x.stats, h.passives.map(p => p.id)), WEAPONS[x.id].evolved)).join('');
+        const passives = h.passives.map(p => row(PASSIVES[p.id].icon, PASSIVES[p.id].name, p.level, PASSIVES[p.id].max, passiveTip(p.id, p.level, h.weapons.map(x => x.id)))).join('');
         const body = this.modal.show(`
             <div style="color:#ffcc44;font-weight:bold;font-size:18px;margin-bottom:8px;">Paused</div>
             <div style="color:#99a;font-size:11px;margin-bottom:10px;">${formatTime(w.t)} · Level ${h.level} · ${w.kills} defeated</div>
@@ -130,12 +140,18 @@ export class SurvivorsScene {
             ${weapons}
             <div class="rh-build-head">Passives <span>${h.passives.length}/${MAX_PASSIVES}</span></div>
             ${passives || '<div style="color:#667;font-size:11px;padding:2px 6px;">None yet.</div>'}
-            <div style="color:#667;font-size:10px;margin:6px 0 12px;">${isTouch() ? 'Hold' : 'Hover over'} one to see what it does.</div>
+            <div style="color:#667;font-size:10px;margin:6px 0 10px;">${isTouch() ? 'Hold' : 'Hover over'} one to see what it does.</div>
+            <label class="rh-option" data-tip="${esc('Touch joystick\nOff: the joystick stays where your finger first lands.\nOn: it follows your finger when you drag past its edge.')}">
+                <input type="checkbox" data-opt="stickFollow" ${this.input.follow ? 'checked' : ''}> Joystick follows your finger</label>
             <button data-a="resume" style="${BTN}${BTN_GOLD}text-align:center;font-weight:bold;">Resume</button>
             <button data-a="quit" style="${BTN}text-align:center;margin-top:6px;color:#f99;">Give up (keep gold earned)</button>`,
         { width: 340, onClose: () => this._unpause() });
         paintIcons(body, this.skin);
         body.querySelector('.rk-close')?.remove();     // Resume does that (and Esc still closes)
+        body.querySelector('[data-opt="stickFollow"]')?.addEventListener('change', (e) => {
+            this.input.follow = e.target.checked;
+            saveOption('stickFollow', e.target.checked);
+        });
         body.querySelector('[data-a="resume"]').addEventListener('click', () => this.modal.close());
         body.querySelector('[data-a="quit"]').addEventListener('click', () => {
             this.modal.close();
@@ -146,6 +162,14 @@ export class SurvivorsScene {
     _unpause() {
         this.paused = false;
         this.last = 0;
+    }
+
+    /** Switches between normal and double speed (the sim steps twice as often; nothing else changes). */
+    toggleSpeed() {
+        if (this.ended) return;
+        this.speed = SPEEDS[(SPEEDS.indexOf(this.speed) + 1) % SPEEDS.length];
+        saveOption('speed', this.speed);
+        this.hud.setSpeed(this.speed);
     }
 
     togglePause() {
@@ -160,16 +184,17 @@ export class SurvivorsScene {
         this.last = now;
         const w = this.world;
         if (!this.paused && !w.choices && !this.ended) {
-            this.acc += dt;
+            this.acc += dt * this.speed;
             let n = 0;
             const input = this.input.read();
-            while (this.acc >= STEP && n < MAX_STEPS_PER_FRAME) {
+            const maxSteps = MAX_STEPS_PER_FRAME * this.speed;
+            while (this.acc >= STEP && n < maxSteps) {
                 step(w, input);
                 this.acc -= STEP;
                 n++;
                 if (w.choices || w.over) break;
             }
-            if (n === MAX_STEPS_PER_FRAME) this.acc = Math.min(this.acc, STEP);
+            if (n === maxSteps) this.acc = Math.min(this.acc, STEP);
         } else {
             this.acc = 0;
         }
@@ -188,12 +213,12 @@ export class SurvivorsScene {
         if (gaveUp && !w.over) endStage(w, false);
         this.picker.close();
         const r = w.result;
-        const { meta, unlocked } = recordRun(r);
+        const { meta, unlocked, firstClear, discovered } = recordRun(r);
         Sound.playSfx(r.cleared ? 'promote' : 'party_down');
         const total = r.weapons.reduce((s, x) => s + x.damage, 0) || 1;
         const rows = [...r.weapons].sort((a, b) => b.damage - a.damage).map(x => `
             <div style="display:flex;gap:8px;align-items:center;margin:2px 0;">
-                <span style="flex:1">${esc(WEAPONS[x.id].name)} <span style="color:#fc8">Lv ${x.level}</span></span>
+                <span style="flex:1">${esc(WEAPONS[x.id].name)} <span style="color:#fc8">${WEAPONS[x.id].evolved ? '★' : `Lv ${x.level}`}</span></span>
                 <span style="width:90px;">${barHtml(x.damage / total, '#c84', 'height:6px;background:#111;box-shadow:0 0 0 1px #000;')}</span>
                 <span style="width:54px;text-align:right;color:#aab">${x.damage.toLocaleString()}</span>
             </div>`).join('');
@@ -207,7 +232,10 @@ export class SurvivorsScene {
                 <span>Elites</span><span style="text-align:right">${r.elites}</span>
                 <span style="color:#fc8">Gold earned</span><span style="text-align:right;color:#fc8">◆ ${r.gold} <span style="color:#776">(${meta.gold} total)</span></span>
             </div>
-            ${unlocked ? `<div style="color:#7cf;font-size:12px;margin-bottom:8px;">A new realm is open!</div>` : ''}
+            ${unlocked ? `<div style="color:#7cf;font-size:12px;margin-bottom:4px;">A new realm is open!</div>` : ''}
+            ${firstClear ? `<div style="color:#7f7;font-size:12px;margin-bottom:4px;">✓ First clear of this realm as the ${esc(titleCase(r.classKey))}.</div>` : ''}
+            ${discovered.length ? `<div style="color:#ffd84a;font-size:12px;margin-bottom:4px;">★ New in your collection: ${discovered.map(id => esc(WEAPONS[id].name)).join(', ')}</div>` : ''}
+            <div style="height:4px"></div>
             <div style="font-size:11px;color:#889;margin-bottom:4px;">Damage by weapon</div>
             <div style="font-size:11px;margin-bottom:12px;">${rows}</div>
             <button data-a="again" style="${BTN}${BTN_GOLD}text-align:center;font-weight:bold;">Play again</button>

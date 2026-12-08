@@ -61,3 +61,9 @@ export function runGold({ time, kills, elites, cleared, realmIndex = 0 }) {
 
 /** Each boss phase reached multiplies the time between its attacks by this. */
 export const BOSS_ENRAGE = 0.82;
+
+/** Second Wind (a shop upgrade): the share of max HP the hero rises with, seconds it can't be
+ *  hurt after, and the reach of the blast that clears room around it. */
+export const REVIVE_HEAL = 0.5;
+export const REVIVE_IFRAMES = 2.5;
+export const REVIVE_RADIUS = 110;

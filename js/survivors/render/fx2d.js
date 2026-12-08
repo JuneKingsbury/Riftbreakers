@@ -23,6 +23,7 @@ export class Fx2D {
         this.rings = [];          // aura pulses and novas { r, born, colors, x?, y?, grow? }
         this.arcs = [];           // blade sweeps { x, y, dir, r, angle, born, colors }
         this.onBoss = null;       // (event) -> shows the boss card
+        this.onEvolve = null;     // (event) -> shows the evolution card
         this.shake = 0;           // world px, decays
         this.flash = 0;           // red screen flash 0..1
         this.banners = [];        // { text, sub, born, ms, color }
@@ -203,6 +204,23 @@ export class Fx2D {
                 this.shake = Math.max(this.shake, 6);
                 { const m = ev.e && this.motionFor?.(ev.e); if (m) stamp(m, 'enrage', now); }
                 Sound.playSfx('summon');
+                break;
+            case 'evolve': {
+                const h = world.hero;
+                P.burst({ x: h.x, y: h.y, z: 10 }, { layer: 'glow', count: 30, colors: ['#fff6c0', '#ffd84a', '#ffaa33'], speed: [1, 2.6], up: [0.8, 2], gravity: 1.5, life: [0.6, 1] });
+                this.rings.push({ r: 70, born: now, colors: ['#fff6c0', '#ffd84a'], x: h.x, y: h.y, grow: true });
+                this.shake = Math.max(this.shake, 4);
+                this.onEvolve?.(ev);
+                Sound.playSfx('promote');
+                break;
+            }
+            case 'revive':
+                P.burst({ x: ev.x, y: ev.y, z: 8 }, { layer: 'glow', count: 30, colors: HEAL_COLORS, speed: [1.2, 3], up: [0.6, 1.6], gravity: 1, life: [0.5, 0.9] });
+                this.rings.push({ r: ev.r, born: now, colors: ['#ffffff', '#66ff88'], x: ev.x, y: ev.y, grow: true });
+                this.sprites.add('spell_heal', { x: ev.x, y: ev.y, z: 20 }, { ms: 900, size: 1.4, rise: 1, popIn: 120 });
+                this.banner('Second Wind!', 'You rise again', '#7f7', now, 2200);
+                this.shake = Math.max(this.shake, 8);
+                Sound.playSfx('spell_revive');
                 break;
             case 'bossDash':
                 this.shake = Math.max(this.shake, 2);

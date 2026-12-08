@@ -1,6 +1,6 @@
 // Tooltip text for weapons and passives (shown through ui-kit's data-tip tips): what it does,
 // its stats at the current level, and what the next level adds. First line is the heading.
-import { WEAPONS, levelDelta, deltaText } from '../data/weapons.js';
+import { WEAPONS, EVOLUTIONS, evolutionOf, levelDelta, deltaText } from '../data/weapons.js';
 import { PASSIVES } from '../data/passives.js';
 import { WEAPON_MAX_LEVEL } from '../data/economy.js';
 
@@ -29,16 +29,33 @@ export function weaponStatLines(def, s) {
     return out;
 }
 
-/** A weapon's tip: name and level, what it does, its stats now, and the next level. */
-export function weaponTip(id, level, stats) {
+/**
+ * A weapon's tip: name and level, what it does, its stats now, the next level, and how it
+ * evolves (or what it evolved from). `passives`: ids the hero holds, to mark a recipe ready.
+ */
+export function weaponTip(id, level, stats, passives = []) {
     const def = WEAPONS[id];
+    if (def.evolved) {
+        return [`${def.name} (evolved)`, def.desc, ...weaponStatLines(def, stats).map(l => `· ${l}`),
+            `Evolved from ${WEAPONS[def.from].name} with ${PASSIVES[def.passive].name}.`].join('\n');
+    }
     const next = level < WEAPON_MAX_LEVEL ? `Next level: ${deltaText(levelDelta(def, level + 1))}` : 'At its highest level.';
-    return [`${def.name} (level ${level}/${WEAPON_MAX_LEVEL})`, def.desc, ...weaponStatLines(def, stats).map(l => `· ${l}`), next].join('\n');
+    const evo = evolutionOf(id);
+    const lines = [`${def.name} (level ${level}/${WEAPON_MAX_LEVEL})`, def.desc, ...weaponStatLines(def, stats).map(l => `· ${l}`), next];
+    if (evo) {
+        const [, e] = evo;
+        const has = passives.includes(e.passive);
+        lines.push(`Evolves at level ${WEAPON_MAX_LEVEL} with ${PASSIVES[e.passive].name}${has ? ' (held)' : ''}: open an elite's chest.`);
+    }
+    return lines.join('\n');
 }
 
-/** A passive's tip: name and level, what it gives in total, and the next level. */
-export function passiveTip(id, level) {
+/** A passive's tip: name and level, what it gives in total, the next level, and what it evolves. */
+export function passiveTip(id, level, weapons = []) {
     const def = PASSIVES[id];
     const next = level < def.max ? `Next level: ${def.text(def.per)} more` : 'At its highest level.';
-    return [`${def.name} (level ${level}/${def.max})`, `Now: ${def.text(def.per * level)}`, next].join('\n');
+    const lines = [`${def.name} (level ${level}/${def.max})`, `Now: ${def.text(def.per * level)}`, next];
+    const evolves = Object.values(EVOLUTIONS).filter(e => e.passive === id && weapons.includes(e.from)).map(e => WEAPONS[e.from].name);
+    if (evolves.length) lines.push(`Lets ${evolves.join(' and ')} evolve.`);
+    return lines.join('\n');
 }

@@ -7,7 +7,7 @@
 //   world.choices                 // a level-up pick waiting (the world doesn't step until it's taken)
 //   world.over / world.result     // the stage has ended: { cleared, time, kills, level, gold, ... }
 import { Rng } from '../../run/rng.js';
-import { STEP, MAX_ALIVE, GEM_PULL_SPEED, POTION_HEAL, CHEST_GOLD, CHEST_HEAL, xpToNext, runGold } from '../data/economy.js';
+import { STEP, MAX_ALIVE, GEM_PULL_SPEED, POTION_HEAL, CHEST_GOLD, CHEST_HEAL, REVIVE_HEAL, REVIVE_IFRAMES, REVIVE_RADIUS, xpToNext, runGold } from '../data/economy.js';
 import { buildRealmWaves, targetAlive, spawnRate, ELITE_TIMES, SWARM_EVERY } from '../data/waves.js';
 import { realmIndex } from '../data/realms.js';
 import { HEROES } from '../data/heroes.js';
@@ -16,6 +16,8 @@ import { makePools, spawnEnemy, emit, release, gemTier, dropGem } from './combat
 import { moveEnemies, rebuildHash, updateShots, updateHazards, hurtHero, HERO_RADIUS } from './enemies.js';
 import { tickWeapons, newWeaponSlot } from './weapons.js';
 import { refreshHero } from './hero.js';
+import { evolveWeapon } from './progression.js';
+import { hitEnemy } from './combat.js';
 import { addXp, openPick } from './progression.js';
 import { CAPS } from '../data/economy.js';
 
@@ -47,6 +49,7 @@ export function createWorld({ seed = 1, classKey = 'warden', realmId = 'wild_fro
         kills: 0, elitesKilled: 0, bossKilled: false, bossSpawned: false, bossEnemy: null,
         pendingChoices: 0, choices: null, choicesFrom: null, chestQueue: 0, picks: [],
         rerolls: meta.reroll ?? 0, banishes: meta.banish ?? 0, banished: new Set(),
+        revives: meta.revive ?? 0, evolved: [],
         bonusGold: 0, damage: {}, hazards: [],
         director: { acc: 0, nextElite: 0, nextSwarm: SWARM_EVERY },
         over: false, result: null,
@@ -75,7 +78,7 @@ export function step(world, input = { x: 0, y: 0 }) {
     updateHazards(world, dt);
     touchHero(world, dt);
     collectGems(world, dt);
-    if (world.hero.hp <= 0) endStage(world, false);
+    if (world.hero.hp <= 0 && !secondWind(world)) endStage(world, false);
     else if (world.bossKilled) endStage(world, true);
 }
 
@@ -158,19 +161,25 @@ function collectGems(world, dt) {
         const sp = Math.min(d, (GEM_PULL_SPEED + h.speed) * dt);
         g.x += dx / d * sp; g.y += dy / d * sp;
     }
-    if (h.pendingChests > 0) { h.pendingChests--; world.pendingChoices++; world.chestQueue++; openPick(world); }
+    if (h.pendingChests > 0) {
+        h.pendingChests--;
+        if (!evolveWeapon(world)) { world.pendingChoices++; world.chestQueue++; openPick(world); }
+    }
 }
 
 function pickUp(world, g) {
     const h = world.hero;
     switch (g.type) {
         case 'chest':
-            world.pendingChoices++;
-            world.chestQueue++;
             world.bonusGold += CHEST_GOLD;
             h.hp = Math.min(h.maxHp, h.hp + h.maxHp * CHEST_HEAL);
             emit(world, { type: 'chest', x: g.x, y: g.y });
-            openPick(world);
+            // A weapon ready to evolve takes the chest; otherwise it holds a pick.
+            if (!evolveWeapon(world)) {
+                world.pendingChoices++;
+                world.chestQueue++;
+                openPick(world);
+            }
             break;
         case 'coin':
             world.bonusGold += g.value;
@@ -258,6 +267,25 @@ function direct(world, dt) {
     }
 }
 
+// ---- Second Wind --------------------------------------------------------------------------
+
+/** Rises again (a shop upgrade): half health, a moment untouchable, and a blast clearing room. */
+function secondWind(world) {
+    if (world.revives <= 0) return false;
+    world.revives--;
+    const h = world.hero;
+    h.hp = Math.round(h.maxHp * REVIVE_HEAL);
+    h.iframes = REVIVE_IFRAMES;
+    for (const e of world.pools.enemies.items) {
+        if (!e.alive) continue;
+        const dx = e.x - h.x, dy = e.y - h.y, d = Math.hypot(dx, dy) || 1;
+        if (d > REVIVE_RADIUS) continue;
+        hitEnemy(world, e, e.rank === 'normal' ? e.maxHp : e.maxHp * 0.05, -1, null, dx / d, dy / d, 400);
+    }
+    emit(world, { type: 'revive', x: h.x, y: h.y, r: REVIVE_RADIUS });
+    return true;
+}
+
 // ---- End -----------------------------------------------------------------------------------
 
 /** Ends the stage now (a clear, a fall, or giving up) and works out its result. */
@@ -271,6 +299,7 @@ export function endStage(world, cleared) {
         cleared, time: world.t, kills: world.kills, level: world.hero.level, elites: world.elitesKilled,
         gold, classKey: world.classKey, realmId: world.realmId,
         weapons: world.hero.weapons.map(w => ({ id: w.id, level: w.level, damage: Math.round(world.damage[world.hero.weapons.indexOf(w)] ?? 0) })),
+        evolved: [...world.evolved],
     };
     emit(world, { type: 'over', result: world.result });
 }

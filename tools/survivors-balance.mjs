@@ -12,7 +12,7 @@
 import { createWorld, step } from '../js/survivors/sim/world.js';
 import { applyChoice } from '../js/survivors/sim/progression.js';
 import { HERO_IDS } from '../js/survivors/data/heroes.js';
-import { WEAPONS } from '../js/survivors/data/weapons.js';
+import { WEAPONS, evolutionOf } from '../js/survivors/data/weapons.js';
 import { META_UPGRADES } from '../js/survivors/data/meta.js';
 
 const args = process.argv.slice(2);
@@ -49,9 +49,11 @@ export function botInput(world) {
     return l > 0.01 ? { x: ax / l, y: ay / l } : { x: 0, y: 0 };
 }
 
-/** The bot's pick: level owned weapons, then new weapons, then passives. */
+/** The bot's pick: the passive an owned weapon evolves with, then level owned weapons, then new
+ *  weapons, then other passives. */
 export function botPick(world) {
-    const score = (c) => c.type === 'weapon' ? (c.isNew ? 2 : 3) : c.type === 'passive' ? 1 : 0;
+    const pairs = new Set(world.hero.weapons.map(w => evolutionOf(w.id)?.[1].passive).filter(Boolean));
+    const score = (c) => c.type === 'weapon' ? (c.isNew ? 2 : 3) : c.type === 'passive' ? (pairs.has(c.id) && c.isNew ? 4 : 1) : 0;
     let best = 0;
     world.choices.forEach((c, i) => { if (score(c) > score(world.choices[best])) best = i; });
     return best;
@@ -84,17 +86,17 @@ function main() {
             avgTime: avg(x => x.time),
             avgLevel: avg(x => x.level),
             level5: avg(x => x.levelAt[5] ?? x.level), level10: avg(x => x.levelAt[10] ?? x.level),
-            avgKills: avg(x => x.kills), avgGold: avg(x => x.gold),
+            avgKills: avg(x => x.kills), avgGold: avg(x => x.gold), avgEvolved: avg(x => x.evolved?.length ?? 0),
             damageShare: Object.fromEntries(Object.entries(dmg).sort((a, b) => b[1] - a[1]).map(([k, v]) => [k, +(v / total).toFixed(3)])),
         });
     }
     if (asJson) { console.log(JSON.stringify({ realmId, seed: seed0, rows }, null, 2)); return; }
     const mm = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
     console.log(`Rift Horde balance: ${realmId}, ${runs} runs per hero from seed ${seed0}${Object.keys(meta).length ? ', every shop upgrade' : ''}\n`);
-    console.log('hero         clear  survived  lvl@5  lvl@10  level  kills  gold  top weapons');
+    console.log('hero         clear  survived  lvl@5  lvl@10  level  kills  gold  evo  top weapons');
     for (const r of rows) {
         const top = Object.entries(r.damageShare).slice(0, 3).map(([k, v]) => `${WEAPONS[k]?.name ?? k} ${Math.round(v * 100)}%`).join(', ');
-        console.log(`${r.classKey.padEnd(12)} ${(Math.round(r.clearRate * 100) + '%').padStart(5)}  ${mm(r.avgTime).padStart(8)}  ${r.level5.toFixed(1).padStart(5)}  ${r.level10.toFixed(1).padStart(6)}  ${r.avgLevel.toFixed(1).padStart(5)}  ${Math.round(r.avgKills).toString().padStart(5)}  ${Math.round(r.avgGold).toString().padStart(4)}  ${top}`);
+        console.log(`${r.classKey.padEnd(12)} ${(Math.round(r.clearRate * 100) + '%').padStart(5)}  ${mm(r.avgTime).padStart(8)}  ${r.level5.toFixed(1).padStart(5)}  ${r.level10.toFixed(1).padStart(6)}  ${r.avgLevel.toFixed(1).padStart(5)}  ${Math.round(r.avgKills).toString().padStart(5)}  ${Math.round(r.avgGold).toString().padStart(4)}  ${r.avgEvolved.toFixed(1).padStart(3)}  ${top}`);
     }
 }
 

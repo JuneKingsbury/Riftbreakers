@@ -9,7 +9,7 @@ import { EQUIPMENT } from '../../js/tactical/data/equipment.js';
 import { enemySpriteKey } from '../../js/tactical/enemy-sprites.js';
 import { CHAINS } from '../../js/run/data/realms.js';
 import { HEROES, HERO_IDS, heroAppearance, heroStats } from '../../js/survivors/data/heroes.js';
-import { WEAPONS, WEAPON_IDS, weaponStats, deltaText, levelDelta } from '../../js/survivors/data/weapons.js';
+import { WEAPONS, WEAPON_IDS, EVOLUTIONS, weaponStats, deltaText, levelDelta } from '../../js/survivors/data/weapons.js';
 import { PASSIVES } from '../../js/survivors/data/passives.js';
 import { META_UPGRADES, META_IDS, upgradeCost } from '../../js/survivors/data/meta.js';
 import { SURVIVOR_REALMS } from '../../js/survivors/data/realms.js';
@@ -144,4 +144,33 @@ test('creatures arrive weakest first, and elites and bosses are far tougher than
     const toughest = Math.max(...w.pool.map(p => p.kind.hp));
     for (const e of w.elites) assert.ok(e.hp > toughest * 5, e.name);
     for (const b of w.bosses) assert.ok(b.kind.hp > Math.max(...w.elites.map(e => e.hp)), b.name);
+});
+
+test('every weapon has one evolution, from a real passive, stronger than its top level', () => {
+    const froms = Object.values(EVOLUTIONS).map(e => e.from);
+    assert.deepEqual([...froms].sort(), [...WEAPON_IDS].sort(), 'one each');
+    for (const [id, e] of Object.entries(EVOLUTIONS)) {
+        assert.ok(PASSIVES[e.passive], `${id}: passive ${e.passive}`);
+        assert.ok(WEAPONS[id]?.evolved && !WEAPON_IDS.includes(id), `${id} is never offered at a level-up`);
+        assert.ok(weaponStats(WEAPONS[id], 1).dmg > weaponStats(WEAPONS[e.from], WEAPON_MAX_LEVEL).dmg, `${id} hits harder`);
+    }
+});
+
+test('a weapon\'s tip names its evolution recipe, and an evolved weapon\'s names where it came from', async () => {
+    const { weaponTip, passiveTip } = await import('../../js/survivors/ui/tips.js');
+    const base = weaponTip('fire_bolt', 3, weaponStats(WEAPONS.fire_bolt, 3));
+    assert.match(base, /Evolves at level 8 with Haste/);
+    assert.match(weaponTip('sunfire_barrage', 1, weaponStats(WEAPONS.sunfire_barrage, 1)), /Evolved from Fire Bolt/);
+    assert.match(passiveTip('haste', 1, ['fire_bolt']), /Lets Fire Bolt evolve/);
+});
+
+test('a level-up card that completes an evolution pair wears a badge saying so', async () => {
+    const { evolutionBadge } = await import('../../js/survivors/ui/levelup.js');
+    const hero = { weapons: [{ id: 'fire_bolt' }], passives: [{ id: 'reach' }] };
+    assert.match(evolutionBadge({ type: 'passive', id: 'haste' }, hero), /Evolves Fire Bolt/);
+    assert.equal(evolutionBadge({ type: 'passive', id: 'vigor' }, hero), '', 'no pair, no badge');
+    assert.match(evolutionBadge({ type: 'weapon', id: 'chain_thunder' }, hero), /Evolves with Reach/);
+    assert.equal(evolutionBadge({ type: 'weapon', id: 'ward' }, hero), '');
+    const evolved = { weapons: [{ id: 'sunfire_barrage' }], passives: [] };
+    assert.equal(evolutionBadge({ type: 'passive', id: 'haste' }, evolved), '', 'an evolved weapon needs nothing more');
 });

@@ -69,3 +69,13 @@ test('the saves only use their own keys', () => {
     buyUpgrade('greed');
     for (const k of globalThis.localStorage.m.keys()) assert.match(k, /^riftbreakers_survivors_/);
 });
+
+test("a run's evolutions join the collection once, and a hero's first clear is noticed", () => {
+    const first = recordRun(result({ cleared: true, evolved: ['sunfire_barrage'] }));
+    assert.deepEqual(first.discovered, ['sunfire_barrage']);
+    assert.ok(first.firstClear);
+    const again = recordRun(result({ cleared: true, evolved: ['sunfire_barrage'] }));
+    assert.deepEqual(again.discovered, []);
+    assert.ok(!again.firstClear);
+    assert.deepEqual(loadMeta().discovered, ['sunfire_barrage']);
+});

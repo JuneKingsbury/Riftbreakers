@@ -5,10 +5,30 @@ import { esc, hideTip } from '../../run/ui-kit.js';
 import { WEAPON_MAX_LEVEL } from '../data/economy.js';
 import { PASSIVES } from '../data/passives.js';
 import { paintIcons } from './style.js';
-import { WEAPONS, weaponStats } from '../data/weapons.js';
+import { WEAPONS, evolutionOf, weaponStats } from '../data/weapons.js';
 import { weaponTip, passiveTip } from './tips.js';
 
 export const PICK_LOCK_MS = 350;
+
+/**
+ * The gold badge on a card that completes an evolution pair with what the hero holds: a passive
+ * that one of its weapons evolves with ("Evolves Fire Bolt"), or a weapon whose passive it
+ * already has ("Evolves with Haste"). So the pairs can be found by playing, not memorised.
+ */
+export function evolutionBadge(c, hero) {
+    const pill = (icon, text) => `<span class="evo-badge"><canvas data-icon="${esc(icon)}"></canvas>★ ${esc(text)}</span>`;
+    if (c.type === 'passive') {
+        const ws = hero.weapons.filter(w => !WEAPONS[w.id].evolved && evolutionOf(w.id)?.[1].passive === c.id);
+        if (!ws.length) return '';
+        return pill(WEAPONS[ws[0].id].icon, `Evolves ${ws.map(w => WEAPONS[w.id].name).join(' and ')}`);
+    }
+    if (c.type === 'weapon') {
+        const evo = evolutionOf(c.id)?.[1];
+        if (!evo || !hero.passives.some(p => p.id === evo.passive)) return '';
+        return pill(PASSIVES[evo.passive].icon, `Evolves with ${PASSIVES[evo.passive].name}`);
+    }
+    return '';
+}
 
 export class LevelUpPicker {
     constructor(root, skin, { onPick, onReroll, onBanish }) {
@@ -36,12 +56,14 @@ export class LevelUpPicker {
             const lv = c.isNew ? '<span class="lv new">NEW</span>' : max ? `<span class="lv">Level ${c.level}${c.level === max ? ' (max)' : ''}</span>` : '';
             const kind = c.type === 'weapon' ? 'Weapon' : c.type === 'passive' ? 'Passive' : '';
             // The tip shows the full picture at the level the card would give.
-            const tip = c.type === 'weapon' ? weaponTip(c.id, c.level, weaponStats(WEAPONS[c.id], c.level, world.hero.mods))
-                : c.type === 'passive' ? passiveTip(c.id, c.level) : '';
-            return `<button class="rh-card" data-i="${i}"${tip ? ` data-tip="${esc(tip)}"` : ''}>
+            const held = world.hero.passives.map(p => p.id), owned = world.hero.weapons.map(w => w.id);
+            const tip = c.type === 'weapon' ? weaponTip(c.id, c.level, weaponStats(WEAPONS[c.id], c.level, world.hero.mods), held)
+                : c.type === 'passive' ? passiveTip(c.id, c.level, owned) : '';
+            const badge = evolutionBadge(c, world.hero);
+            return `<button class="rh-card${badge ? ' evo' : ''}" data-i="${i}"${tip ? ` data-tip="${esc(tip)}"` : ''}>
                 <canvas class="ic" data-icon="${esc(c.icon)}"></canvas>
                 <div class="body"><span class="nm">${esc(c.name)}</span>${lv}
-                    <span class="tx">${kind ? `<span style="color:#778">${kind}.</span> ` : ''}${esc(c.text)}</span></div>
+                    <span class="tx">${kind ? `<span style="color:#778">${kind}.</span> ` : ''}${esc(c.text)}</span>${badge}</div>
                 <span class="key">[${i + 1}]</span></button>`;
         }).join('');
         el.innerHTML = `<h2>${esc(title)}</h2><div class="rh-cards">${cards}</div>

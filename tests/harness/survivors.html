@@ -9,6 +9,8 @@
        &at=600            start the clock at this many seconds (e.g. 895 for the boss)
        &weapons=a,b       extra starting weapons     &level=8  their level
        &autopick=1        level-up picks are taken for you (first card), for screenshots
+       &passives=a,b      starting passives (level 1)   &chest=1  an elite's chest at your feet
+       &revive=1          a Second Wind
      window.harness = { scene, world } once it's running. -->
 <html>
 <head>
@@ -26,7 +28,7 @@ import { SkinManager } from '/js/ui/skin-manager.js';
 import { SceneManager } from '/js/tactical/scene-manager.js';
 import { watchLayout } from '/js/ui/layout.js';
 import { SurvivorsScene } from '/js/survivors/scene.js';
-import { spawnEnemy } from '/js/survivors/sim/combat.js';
+import { spawnEnemy, dropGem } from '/js/survivors/sim/combat.js';
 import { newWeaponSlot } from '/js/survivors/sim/weapons.js';
 import { refreshHero } from '/js/survivors/sim/hero.js';
 import { applyChoice } from '/js/survivors/sim/progression.js';
@@ -50,12 +52,15 @@ if (q.get('at')) {
     world.director.nextSwarm = Math.ceil(world.t / 150) * 150 + 150;
 }
 for (const id of (q.get('weapons') ?? '').split(',').filter(Boolean)) world.hero.weapons.push(newWeaponSlot(id));
+for (const id of (q.get('passives') ?? '').split(',').filter(Boolean)) world.hero.passives.push({ id, level: 1 });
+if (q.get('revive')) world.revives = Number(q.get('revive'));
 if (q.get('level')) for (const w of world.hero.weapons) w.level = Number(q.get('level'));
 refreshHero(world);
 if (q.get('god')) {
     const h = world.hero;
     Object.defineProperty(h, 'hp', { get: () => h.maxHp, set: () => {} });
 }
+if (q.get('chest')) dropGem(world, 4, 0, 0, 'chest');
 const stress = Number(q.get('stress') ?? 0);
 for (let i = 0; i < stress; i++) {
     const a = world.rng.next() * Math.PI * 2, r = 60 + world.rng.next() * 260;

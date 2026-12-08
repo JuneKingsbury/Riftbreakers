@@ -23,6 +23,8 @@ const CSS = `
 .rh-slot b { position:absolute; right:0; bottom:-1px; font-size:8px; color:#fff; text-shadow:0 0 2px #000, 0 0 2px #000; }
 .rh-pause-btn { position:absolute; pointer-events:auto; top:calc(env(safe-area-inset-top, 0px) + 22px); right:calc(env(safe-area-inset-right, 0px) + 8px);
     width:34px; height:34px; border-radius:6px; border:1px solid #557; background:rgba(10,10,30,0.7); color:#ccd; font-size:16px; cursor:pointer; font-family:${FONT}; }
+.rh-speed-btn { right:calc(env(safe-area-inset-right, 0px) + 48px); font-size:13px; font-weight:bold; }
+.rh-speed-btn.on { color:#ffd84a; border-color:#c9a23a; background:rgba(40,30,6,0.85); box-shadow:0 0 6px rgba(255,210,90,0.5); }
 .rh-boss { margin:6px auto 0; max-width:420px; display:none; }
 .rh-boss .n { font-size:11px; color:#f88; text-align:center; text-shadow:0 0 3px #000; }
 .rh-boss .bar { height:8px; margin:0 1px; }
@@ -47,6 +49,11 @@ const CSS = `
 .rh-card .lv.new { color:#7f7; }
 .rh-card .tx { color:#aab; line-height:1.4; }
 .rh-card .key { font-size:10px; color:#667; margin-top:auto; }
+.rh-card.evo { border-color:#a8862a; }
+.evo-badge { display:inline-flex; align-items:center; gap:4px; margin-top:4px; padding:2px 6px; border-radius:9px;
+    background:rgba(255,200,60,0.14); border:1px solid #c9a23a; color:#ffd84a; font-size:10px; font-weight:bold; align-self:center; }
+.evo-badge canvas { width:12px; height:12px; image-rendering:pixelated; }
+body.portrait .evo-badge { align-self:flex-start; }
 .rh-pick-tools { display:flex; gap:8px; margin-top:12px; }
 .rh-pick-tools button { padding:6px 12px; font-family:${FONT}; font-size:12px; background:#151530; color:#ccd; border:1px solid #446; border-radius:5px; cursor:pointer; }
 .rh-pick-tools button[disabled] { opacity:0.4; cursor:default; }
@@ -59,6 +66,11 @@ const CSS = `
 .rh-build-row:hover .nm { color:#fff; }
 .rh-build-row canvas { width:18px; height:18px; image-rendering:pixelated; flex:none; }
 .rh-build-row .nm { flex:1; }
+.rh-option { display:flex; align-items:center; gap:8px; font-size:12px; color:#bbc; margin:0 0 12px; padding:4px 6px; cursor:pointer; border-radius:4px; }
+.rh-option:hover { background:#1c1a36; }
+.rh-option input { width:16px; height:16px; accent-color:#fc6; margin:0; }
+.rh-build-row.evolved .nm { color:#ffd84a; }
+.rh-slot.evo { border-color:#c9a23a; box-shadow:0 0 4px rgba(255,210,90,0.6); }
 .rh-build-row .pips { color:#fc8; font-size:9px; letter-spacing:1px; white-space:nowrap; }
 
 body.portrait .rh-row { font-size:12px; gap:8px; }

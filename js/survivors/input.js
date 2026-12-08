@@ -2,8 +2,9 @@
 // one move vector (read() -> { x, y }, length 0..1). Both are always on, so a touch laptop or a
 // phone with a keyboard works too.
 //
-// The joystick appears where a finger lands on the play area and steers by how far the finger
-// moves from there (analog, with a small dead zone). Pointer events with capture, and no page
+// The joystick appears where a finger lands on the play area and stays there, steering by how
+// far the finger moves from that spot (analog, with a small dead zone). An option makes the ring
+// follow a finger that strays past its reach instead. Pointer events with capture, and no page
 // scrolling or zooming while it's held.
 
 const KEYS = {
@@ -35,14 +36,31 @@ export function stickVector(dx, dy, radius = STICK_RADIUS, dead = STICK_DEAD) {
     return { x: dx / d * mag, y: dy / d * mag };
 }
 
+/**
+ * Moves a joystick's finger to (x, y). The ring stays where the finger first landed; with
+ * `follow`, it trails a finger that strays past 1.4x its reach instead (the old scheme).
+ */
+export function dragStick(stick, x, y, follow = false) {
+    stick.x = x;
+    stick.y = y;
+    const dx = x - stick.x0, dy = y - stick.y0, d = Math.hypot(dx, dy);
+    if (follow && d > STICK_RADIUS * 1.4) {
+        const k = (d - STICK_RADIUS * 1.4) / d;
+        stick.x0 += dx * k; stick.y0 += dy * k;
+    }
+    return stick;
+}
+
 export class InputState {
     /**
      * @param {HTMLElement} surface  the play area (joystick touches land here)
-     * @param {object} hooks  { onPause(), onPick(i), blocked() -> true while a menu has the keys }
+     * @param {object} hooks  { onPause(), onPick(i), onSpeed(), blocked() -> true while a menu has the keys,
+     *                          follow: the joystick ring trails the finger }
      */
     constructor(surface, hooks = {}) {
         this.surface = surface;
         this.hooks = hooks;
+        this.follow = !!hooks.follow;      // the joystick ring trails the finger (off: it stays put)
         this.held = new Set();
         this.stick = null;          // { id, x0, y0, x, y } in CSS px, while a finger is down
         this._on = [];
@@ -68,14 +86,7 @@ export class InputState {
         on(surface, 'pointermove', (e) => {
             if (!this.stick || e.pointerId !== this.stick.id) return;
             const r = surface.getBoundingClientRect();
-            this.stick.x = e.clientX - r.left;
-            this.stick.y = e.clientY - r.top;
-            // Past the reach, the ring follows the finger, so turning around is instant.
-            const dx = this.stick.x - this.stick.x0, dy = this.stick.y - this.stick.y0, d = Math.hypot(dx, dy);
-            if (d > STICK_RADIUS * 1.4) {
-                const k = (d - STICK_RADIUS * 1.4) / d;
-                this.stick.x0 += dx * k; this.stick.y0 += dy * k;
-            }
+            dragStick(this.stick, e.clientX - r.left, e.clientY - r.top, this.follow);
             e.preventDefault();
         });
         const up = (e) => { if (this.stick && e.pointerId === this.stick.id) this.stick = null; };
@@ -103,6 +114,7 @@ export class InputState {
             // same press reach it.
             e.stopImmediatePropagation();
         }
+        else if (e.code === 'KeyF') this.hooks.onSpeed?.();
         else if (/^(Digit|Numpad)[1-3]$/.test(e.code)) this.hooks.onPick?.(Number(e.code.slice(-1)) - 1);
     }
 
