@@ -243,7 +243,9 @@ function pivotTowardThreat(unit, opponents) {
 // returns it as an intent, the same shape runScript produces (see ai/executor.js):
 //   { move: {x,y,z}|null, act: { kind: 'ability', ability, x, y, z, targetId } | { kind: 'wait' },
 //     onIdle: fn }   onIdle turns the unit toward its biggest threat if it ends up not acting.
-export function planEnemyTurn(unit, battle) {
+// opts.abilities: consider only these instead of the unit's own (the Rift Arena's mana
+// turns, see ai/mana-turn.js).
+export function planEnemyTurn(unit, battle, opts = {}) {
     const living       = battle.livingUnits;
     // Charmed units attack their own team.
     const charmed      = unit.status.includes('charm');
@@ -265,7 +267,7 @@ export function planEnemyTurn(unit, battle) {
     // Track the tile a summon should be placed on (separate from bestTarget which is a unit).
     let bestSummonTile = null;
 
-    for (const abilityKey of unit.abilities) {
+    for (const abilityKey of opts.abilities ?? unit.abilities) {
         const ab = ABILITIES[abilityKey];
         if (!ab || ab.passive || unit.mp < ab.mpCost || summonCapped(unit, abilityKey)) continue;
         // Splashes that hit both sides, corpse rites and orders are for scripted characters only.

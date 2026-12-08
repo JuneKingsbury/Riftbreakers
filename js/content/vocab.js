@@ -253,6 +253,7 @@ const ABILITY = {
     noEvade: bool('Cannot be dodged (an order, not an attack).'),
     ignoreReflect: bool('Magic that Reflect does not bounce.'),
     ctGain: num('Adds this much to the target\'s turn gauge (negative: delays it).'),
+    mpGain: num('Gives each target this much MP (an ability with no damage or healing).'),
     selfCtGain: num('Adds this much to the user\'s own turn gauge after use.'),
     swapPlaces: bool('The user and the target trade places.'),
     shove: num('Tiles a damaging hit shoves the target (negative: pulls it closer). Into a pit, it falls out of the battle; into a wall, it takes extra damage (forced-move.js).'),

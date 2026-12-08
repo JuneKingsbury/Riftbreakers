@@ -88,3 +88,22 @@ export const ARENA_H = 8;
 // Rows (y) each side deploys on in the fight arena. The player is at the bottom.
 export const PLAYER_ROWS = [5, 6, 7];
 export const ENEMY_ROWS  = [0, 1, 2];
+
+// ---- Items (data/items.js) ----
+// An item pick every ITEM_EVERY rounds from ITEM_FIRST_ROUND (rounds 2, 5, 8, ...): a pop-up
+// of ITEM_CHOICES items. From ITEM_MAJOR_ROUND the picks are tier 2 items.
+export const ITEM_FIRST_ROUND = 2;
+export const ITEM_EVERY       = 3;
+export const ITEM_CHOICES     = 3;
+export const ITEM_MAJOR_ROUND = 8;
+export const MAX_ITEMS_PER_UNIT = 3;
+
+// ---- Mana (ai/mana-turn.js) ----
+// A unit's skill hits this much harder than the main game's version of it (data/abilities.js
+// registerSkill): a full mana bar should pay off.
+export const ARENA_SKILL_POWER = 1.5;
+// MP a unit gains per basic attack, and per damaging hit it takes. A unit casts its skill
+// as soon as MP reaches its mana (data/units.js). Items and traits add MP each turn
+// (mpRegen), MP at the start (mana) and MP on triggers.
+export const MANA_PER_ATTACK = 15;
+export const MANA_PER_HIT    = 5;

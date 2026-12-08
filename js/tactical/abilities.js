@@ -435,6 +435,17 @@ function resolveAbilityCore(source, target, ability, map, reflected = false) {
         return { damage: 0, healing: 0, statusApplied, floatingText: ab.floatText ?? ctText, swapped: !!ab.swapPlaces };
     }
 
+    // MP gifts (the Rift Arena's Mana Hymn): MP for each target, plus any status or buffs.
+    if (ab.mpGain && !ab.basePower && !ab.isHeal) {
+        const before = target.mp ?? 0;
+        target.mp = Math.min(target.maxMp ?? 0, before + ab.mpGain);
+        let statusApplied = null;
+        if (ab.applyStatus && inflictStatus(target, ab.applyStatus, ab.statusDuration ?? 2, source)) statusApplied = ab.applyStatus;
+        if (ab.buffs) applyBuffs(target, ab, ability);
+        faceToward(source, target.x, target.y);
+        return { damage: 0, healing: 0, statusApplied, floatingText: ab.floatText ?? `+${target.mp - before} MP` };
+    }
+
     // Buff-only abilities (Focus, Earth Skin): apply the stat changes and stop.
     if (ab.buffs && !ab.basePower && !ab.isHeal && !ab.applyStatus) {
         applyBuffs(target, ab, ability);

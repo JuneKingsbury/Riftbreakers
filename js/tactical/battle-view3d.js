@@ -135,6 +135,8 @@ const CSS = `
 .tac3d-hp.warded::after{content:'';position:absolute;inset:0;background:linear-gradient(100deg,transparent 35%,rgba(255,255,255,.6) 50%,transparent 65%);
     background-size:300% 100%;animation:tac3d-sheen 1.6s linear infinite;}
 @keyframes tac3d-sheen{0%{background-position:150% 0}100%{background-position:-150% 0}}
+.tac3d-icons{display:flex;justify-content:center;gap:1px;margin-bottom:1px;}
+.tac3d-icons canvas{width:13px;height:13px;image-rendering:pixelated;background:rgba(10,10,30,.85);border:1px solid #fc6;border-radius:2px;}
 .tac3d-badges{display:flex;flex-wrap:wrap;justify-content:center;gap:1px;max-width:64px;}
 .tac3d-badge{font-size:9px;font-weight:bold;line-height:10px;min-width:8px;padding:0 2px;border:1px solid currentColor;border-radius:3px;
     background:rgba(8,8,20,.8);text-align:center;white-space:nowrap;text-shadow:0 0 2px #000;}
@@ -1100,6 +1102,7 @@ export class BattleView3D {
         const tag = document.createElement('div');
         tag.className = 'tac3d-tag';
         tag.innerHTML = `<div class="tac3d-doom" style="display:none"></div>`
+            + `<div class="tac3d-icons" style="display:none"></div>`
             + `<div class="tac3d-name ${unit.team === 'player' ? 'player' : 'enemy'}"></div>`
             + `<div class="tac3d-cname" style="display:none"></div><div class="tac3d-charge bar-fx-track" style="display:none"><i class="bar-fx"></i></div>`
             + `<div class="tac3d-badges"></div><div class="tac3d-status"></div>`
@@ -1116,6 +1119,7 @@ export class BattleView3D {
                 chargeFill: tag.querySelector('.tac3d-charge i'),
                 status: tag.querySelector('.tac3d-status'),
                 badges: tag.querySelector('.tac3d-badges'),
+                icons: tag.querySelector('.tac3d-icons'),
                 hpBar: tag.querySelector('.tac3d-hp'),
                 hp: tag.querySelector('.tac3d-hp i'),
                 hpGhost: tag.querySelector('.tac3d-hp b'),
@@ -1450,6 +1454,19 @@ export class BattleView3D {
             set('chargeFrac', Math.min(1, ch.ct / ch.needed), v => drainBar(els.chargeFill, null, v * 100));
             set('chargeName', ABILITIES[ch.ability]?.name || 'Charging', v => { els.cname.textContent = v; });
         }
+
+        // Small item icons over the name (unit.tagIcons: skin item sprite keys; the Rift Arena
+        // shows the items a unit carries).
+        set('icons', ko ? '' : (unit.tagIcons ?? []).join(), v => {
+            els.icons.style.display = v ? '' : 'none';
+            els.icons.replaceChildren(...(v ? v.split(',') : []).map(key => {
+                const c = document.createElement('canvas');
+                c.width = c.height = 16;
+                const img = this.skinManager?.getItemSprite?.(key);
+                if (img) { const g = c.getContext('2d'); g.imageSmoothingEnabled = false; g.drawImage(img, 0, 0, 16, 16); }
+                return c;
+            }));
+        });
 
         // Doom's countdown, above everything else on the tag: the turns the unit has left. It
         // pulses faster on the last one.

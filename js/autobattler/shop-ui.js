@@ -9,11 +9,15 @@
 //              picked, and the shop as a row of buttons over five narrow cards
 // On touch screens, where nothing can be hovered, the first tap on a shop card shows it and a
 // second tap buys it.
-import { FONT, esc, abilityTooltip, abilityName } from '../run/ui-kit.js';
+// Items wait in a strip over the board's lower left. Picking one with a unit selected equips
+// it there; otherwise it stays picked until a unit is clicked. The inspect panel lists a
+// unit's items, each with a button to take it off.
+import { FONT, esc, abilityTooltip, abilityName, itemIconHtml, drawSprites } from '../run/ui-kit.js';
 import { ABILITIES } from '../tactical/data-registry.js';
 import { UNIT_BY_ID, STAR_GLYPH } from './data/units.js';
 import { TRAITS } from './data/traits.js';
-import { REROLL_COST, XP_COST, TROPHIES_TO_WIN, sellValue } from './data/economy.js';
+import { REROLL_COST, XP_COST, TROPHIES_TO_WIN, MAX_ITEMS_PER_UNIT, sellValue } from './data/economy.js';
+import { ITEM_BY_ID } from './data/items.js';
 import { activeTraits } from './synergy.js';
 import { boardCap, xpToNext, interestOf } from './state.js';
 import { drawPortraits } from './portraits.js';
@@ -35,6 +39,24 @@ const PANEL = `position:absolute;background:rgba(8,8,20,0.92);border:1px solid #
 const BTN = `font-family:${FONT};font-size:12px;cursor:pointer;border-radius:4px;padding:6px 10px;
     background:#151528;border:1px solid #447;color:#ccc;touch-action:manipulation;`;
 
+const ITEM_TIER_COLOR = { 1: '#9cf', 2: '#fc6' };
+const ITEM_TIER_NAME = { 1: 'Basic item', 2: 'Major item' };
+
+/** An item's tip: name, tier, what it does and who it suits. */
+export function itemTip(id) {
+    const it = ITEM_BY_ID[id];
+    if (!it) return '';
+    const suits = it.suits.map(r => TRAITS[r].name).join(', ');
+    return esc(`${it.name}\n${ITEM_TIER_NAME[it.tier]}\n${it.desc}\nGood on: ${suits}`);
+}
+
+/** An item's icon in a frame of its tier's colour. */
+export function itemBadge(id, size = 24) {
+    const it = ITEM_BY_ID[id];
+    return `<span style="display:inline-flex;align-items:center;justify-content:center;width:${size + 4}px;height:${size + 4}px;flex-shrink:0;
+        border:1px solid ${ITEM_TIER_COLOR[it?.tier] ?? '#556'};border-radius:4px;background:#0b0b1c;">${itemIconHtml(it?.icon, size)}</span>`;
+}
+
 const chip = (id) => {
     const t = TRAITS[id];
     return `<span style="color:${t.color};border:1px solid ${t.color}55;border-radius:3px;padding:0 3px;font-size:10px;white-space:nowrap;">${esc(t.name)}</span>`;
@@ -47,7 +69,7 @@ function traitTip(t) {
 
 export class ShopUI {
     // handlers: { buy(slot), freeze(slot), reroll(), buyXp(), sell(), fight(), fillBoard(), quit(),
-    //             help(), hoverShop(slot|null), deselect() }
+    //             help(), hoverShop(slot|null), deselect(), item(index), unequip(slot) }
     constructor(container, skinManager, handlers) {
         this._sm = skinManager;
         this._h = handlers;
@@ -57,6 +79,7 @@ export class ShopUI {
             <div class="ab-top"></div>
             <div class="ab-traits"></div>
             <div class="ab-inspect"></div>
+            <div class="ab-items"></div>
             <div class="ab-shop"></div>
             <div class="ab-toast" style="position:absolute;left:50%;transform:translateX(-50%);max-width:90%;text-align:center;
                 background:rgba(30,10,10,0.95);border:1px solid #844;color:#fcc;padding:6px 14px;border-radius:4px;
@@ -66,6 +89,7 @@ export class ShopUI {
         this._traits = this.root.querySelector('.ab-traits');
         this._inspect = this.root.querySelector('.ab-inspect');
         this._shop = this.root.querySelector('.ab-shop');
+        this._items = this.root.querySelector('.ab-items');
         this._toast = this.root.querySelector('.ab-toast');
         this._inspectKey = null;
         this._pickedCard = null;   // touch: the shop card shown by a first tap
@@ -134,12 +158,18 @@ export class ShopUI {
             this._inspect.style.cssText = `${PANEL}top:${TOP_H}px;right:0;width:${RIGHT_W}px;bottom:${BOTTOM_H}px;border-width:0 0 0 1px;
                 padding:10px;overflow-y:auto;`;
         }
+        // The item strip: just above the shop, clear of the side panels.
+        this._items.style.cssText = `${PANEL}bottom:${this._portrait ? 0 : shopH}px;left:${this._floating ? 6 : LEFT_W + 8}px;
+            margin-bottom:6px;padding:4px 6px;border-radius:6px;display:none;align-items:center;gap:4px;flex-wrap:wrap;
+            max-width:${this._floating ? 'calc(100% - 12px)' : `calc(100% - ${LEFT_W + RIGHT_W + 16}px)`};`;
         return true;
     }
 
     // Stacks the floating panels under the measured top bar.
     _placePortrait() {
         const topH = this._top.offsetHeight;
+        // Portrait: the shop's height varies, so the item strip is placed on top of it here.
+        if (this._portrait) this._items.style.bottom = `${this._shop.offsetHeight}px`;
         if (!this._floating) {
             this._toast.style.top = `${topH + 14}px`;
             return;
@@ -185,6 +215,7 @@ export class ShopUI {
                 return;
             }
             if (act === 'closeInspect') { this._pickedCard = null; this._h.deselect?.(); return; }
+            if (act === 'item' || act === 'unequip') { e.stopPropagation(); this._h[act]?.(slot); return; }
             this._h[act]?.();
         });
         this._shop.addEventListener('mouseover', (e) => {
@@ -233,12 +264,14 @@ export class ShopUI {
         this._toastTimer = setTimeout(() => { this._toast.style.display = 'none'; }, ms);
     }
 
-    update(s, { selectedUid = null } = {}) {
+    update(s, { selectedUid = null, pickedItem = null } = {}) {
         this._layout();
         this._s = s;
+        this._pickedItem = pickedItem;
         this._renderTop(s);
         this._renderTraits(s);
         this._renderShop(s, selectedUid);
+        this._renderItems(s, selectedUid, pickedItem);
         this._placePortrait();
         if (this._pickedCard != null && !s.shop[this._pickedCard]) this._pickedCard = null;
         this._markPicked();
@@ -247,7 +280,7 @@ export class ShopUI {
     /** Re-lays out after a resize or rotation. Returns true when the screen shape changed. */
     relayout() {
         const changed = this._layout();
-        if (changed && this._s) this.update(this._s, { selectedUid: this._lastSelected ?? null });
+        if (changed && this._s) this.update(this._s, { selectedUid: this._lastSelected ?? null, pickedItem: this._pickedItem ?? null });
         else this._placePortrait();
         return changed;
     }
@@ -409,6 +442,22 @@ export class ShopUI {
         drawPortraits(this._shop, UNIT_BY_ID, this._sm);
     }
 
+    // ---- Items ----
+
+    _renderItems(s, selectedUid, pickedItem) {
+        const items = s.items ?? [];
+        this._items.style.display = items.length ? 'flex' : 'none';
+        if (!items.length) { this._items.innerHTML = ''; return; }
+        const hint = pickedItem != null
+            ? 'Click a unit to equip it'
+            : selectedUid != null ? 'Click an item to equip it' : 'Items: pick one, then a unit';
+        this._items.innerHTML = `
+            <span style="color:#fc8;font-size:10px;margin-right:2px;white-space:nowrap;">${hint}</span>
+            ${items.map((id, i) => `<span data-tip="${itemTip(id)}"><button data-act="item" data-slot="${i}" style="padding:0;cursor:pointer;background:none;touch-action:manipulation;
+                border:2px solid ${pickedItem === i ? '#fff' : 'transparent'};border-radius:6px;">${itemBadge(id, this._portrait ? 22 : 24)}</button></span>`).join('')}`;
+        drawSprites(this._items, [], this._sm);
+    }
+
     // ---- Inspect ----
 
     /**
@@ -417,7 +466,7 @@ export class ShopUI {
      * or nothing (portrait, where the panel closes).
      */
     showInspect(info) {
-        const key = info ? `${info.side}:${info.entry.uid ?? info.entry.unitId}:${info.entry.star}:${info.unit?.maxHp}` : null;
+        const key = info ? `${info.side}:${info.entry.uid ?? info.entry.unitId}:${info.entry.star}:${info.unit?.maxHp}:${(info.entry.items ?? []).join()}` : null;
         if (key === this._inspectKey) return;
         this._inspectKey = key;
         if (this._floating) {
@@ -439,7 +488,7 @@ export class ShopUI {
         const u = info.unit;
         const star = info.entry.star ?? 1;
         const stat = (label, v, tip) => `<div data-tip="${esc(tip)}" style="display:flex;justify-content:space-between;"><span style="color:#889;">${label}</span><b style="color:#ddd;">${v}</b></div>`;
-        const actions = (u?.abilities ?? []).filter((k, i, a) => a.indexOf(k) === i && ABILITIES[k]);
+        const basic = u?.mana?.basic, skill = u?.mana?.skill;
         const passives = [u?.reaction, u?.support, u?.movement, ...(u?.bonusPassives ?? [])].filter((k, i, a) => k && a.indexOf(k) === i && ABILITIES[k]);
         const side = info.side === 'theirs' ? '<span style="color:#f88;">Opponent</span>' : info.side === 'shop' ? `<span style="color:#9cf;">In the shop${this._touch() ? ' · tap the card again to buy' : ''}</span>` : '';
         // Portrait: stats in four columns and the skill lists side by side, to stay short.
@@ -465,12 +514,40 @@ export class ShopUI {
                 ${stat('MAT', u.mat, 'Magic attack')}${stat('MDF', u.mdf, 'Magic defense')}
                 ${stat('Move', u.move, 'Tiles per turn')}${stat('Crit', `${u.crit}%`, 'Critical hit chance')}
             </div>` : ''}
+            ${skill ? `<div data-tip="${esc(`${abilityName(skill)}\n${abilityTooltip(skill)}`)}" style="cursor:help;margin-bottom:8px;padding:5px 6px;border:1px solid #47a;border-radius:4px;background:#0c1630;">
+                <div style="display:flex;justify-content:space-between;gap:6px;">
+                    <span style="color:#fc8;font-size:10px;text-transform:uppercase;">Skill</span>
+                    <span style="color:#7bf;font-size:10px;white-space:nowrap;">${u.maxMp} mana${u.mp ? ` · starts ${u.mp}` : ''}</span>
+                </div>
+                <div style="color:#fff;font-weight:bold;">${esc(abilityName(skill))}</div>
+                <div style="color:#aab;font-size:10px;line-height:1.4;">${esc(ABILITIES[skill]?.desc ?? '')}</div>
+            </div>` : ''}
             <div style="display:flex;gap:12px;${this._portrait ? '' : 'flex-direction:column;'}">
-                ${abilityList('Abilities', actions, '•', '#cde')}
+                ${abilityList('Basic attack', basic ? [basic] : [], '•', '#cde')}
                 ${abilityList('Passives', passives, '◇', '#bca')}
             </div>
-            ${d.hero ? `<div style="color:#667;font-size:10px;margin-top:8px;line-height:1.5;">Hero: learns more of its class's skills with each star.</div>` : ''}
+            ${this._itemRows(info)}
+            <div style="color:#667;font-size:10px;margin-top:8px;line-height:1.5;">Basic attacks and hits taken fill its mana; at full mana it casts its skill. More stars, a stronger skill.</div>
             ${info.side === 'mine' ? `<div style="color:#778;font-size:10px;margin-top:8px;">Sells for <span style="color:#fc4;">◉${sellValue(d.cost, star)}</span></div>` : ''}`;
         drawPortraits(this._inspect, UNIT_BY_ID, this._sm);
+        drawSprites(this._inspect, [], this._sm);
+    }
+
+    // A unit's items in the inspect panel; your own have a button to take each off.
+    _itemRows(info) {
+        const items = info.entry.items ?? [];
+        const mine = info.side === 'mine';
+        if (!items.length && !(mine && this._s?.items?.length)) return '';
+        const rows = items.map((id, i) => `<div data-tip="${itemTip(id)}" style="display:flex;align-items:center;gap:6px;margin-bottom:3px;">
+                ${itemBadge(id, 18)}
+                <span style="flex:1;min-width:0;color:#ddd;">${esc(ITEM_BY_ID[id]?.name ?? id)}</span>
+                ${mine ? `<button data-act="unequip" data-slot="${i}" title="Take it off" style="${BTN}padding:1px 6px;font-size:10px;">✕</button>` : ''}
+            </div>`).join('');
+        const room = mine && items.length < MAX_ITEMS_PER_UNIT && this._s?.items?.length
+            ? `<div style="color:#778;font-size:10px;">Click an item in the strip to equip it (${items.length}/${MAX_ITEMS_PER_UNIT}).</div>` : '';
+        return `<div style="margin-top:8px;">
+            <div style="color:#fc8;font-size:10px;text-transform:uppercase;margin-bottom:3px;">Items</div>
+            ${rows}${room}
+        </div>`;
     }
 }

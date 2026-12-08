@@ -1,5 +1,7 @@
 // Star merges: three copies of a unit at the same star, on the board or the bench, become
-// one copy a star higher. Chains (three 2★ make a 3★).
+// one copy a star higher. Chains (three 2★ make a 3★). Items pool onto the merged unit.
+import { MAX_ITEMS_PER_UNIT } from './data/economy.js';
+
 export const MAX_STAR = 3;
 
 function copiesOf(s, unitId, star) {
@@ -28,11 +30,19 @@ export function mergeAll(s) {
             if (copies.length < 3) continue;
             const three = [...copies.filter(c => c.where === 'board'), ...copies.filter(c => c.where === 'bench')].slice(0, 3);
             const keep = three[0];
+            // The merged unit keeps every copy's items it has room for; the rest go back to
+            // the inventory.
+            const items = [...new Set(three.flatMap(c => c.unit.items ?? []))];
+            const spare = three.flatMap(c => c.unit.items ?? []);
             for (const c of three.slice(1)) {
                 if (c.where === 'board') s.board.splice(s.board.indexOf(c.unit), 1);
                 else s.bench[c.i] = null;
             }
             keep.unit.star += 1;
+            const kept = items.slice(0, MAX_ITEMS_PER_UNIT);
+            if (kept.length) keep.unit.items = kept; else delete keep.unit.items;
+            for (const id of kept) spare.splice(spare.indexOf(id), 1);
+            if (spare.length) s.items = [...(s.items ?? []), ...spare];
             merged.push(keep.unit);
             again = true;
             break;

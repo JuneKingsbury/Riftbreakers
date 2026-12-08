@@ -2,9 +2,12 @@
 // Rift Arena balance: headless fights between arena boards (js/autobattler/sim.js).
 //
 //   npm run balance:auto -- --mode units      each unit against every other unit of its cost
+//   npm run balance:auto -- --mode squads     each unit with two random teammates of its cost,
+//                                             against three random units of its cost
 //   npm run balance:auto -- --mode stars      one 2-star against three 1-stars of the same unit
 //   npm run balance:auto -- --mode traits     a faction's 4-trait board against an off-trait one
-//   npm run balance:auto -- --mode gauntlet   a greedy bot plays whole runs
+//   npm run balance:auto -- --mode gauntlet   a greedy bot plays whole runs (it picks and equips items)
+//   npm run balance:auto -- --mode items      each item on a unit it suits, against the same unit bare
 //
 // Options: --seed N, --battles N (per pairing / runs for gauntlet), --json
 import { runAutobattle } from '../js/autobattler/sim.js';
@@ -14,7 +17,10 @@ import { autoPlace, LAYOUTS, boardValue } from '../js/autobattler/opponent.js';
 import { activeTraits } from '../js/autobattler/synergy.js';
 import {
     newRun, startRound, buy, reroll, buyXp, sell, fillBoard, applyOutcome, boardCap,
+    chooseItem, equipItem,
 } from '../js/autobattler/state.js';
+import { ITEMS, ITEM_BY_ID } from '../js/autobattler/data/items.js';
+import { MAX_ITEMS_PER_UNIT } from '../js/autobattler/data/economy.js';
 import { TROPHIES_TO_WIN, XP_COST } from '../js/autobattler/data/economy.js';
 import { Rng } from '../js/run/rng.js';
 
@@ -74,6 +80,34 @@ function unitsMode() {
     }
 }
 
+// Closer to a real board than 2-vs-2 copies: casters get a front line, tanks get damage.
+// 50% = an average unit of its cost.
+function squadsMode() {
+    const rows = [];
+    const rng = new Rng(SEED);
+    for (let cost = 1; cost <= 5; cost++) {
+        const tier = UNITS.filter(u => u.cost === cost);
+        for (const u of tier) {
+            let w = 0;
+            const others = tier.filter(o => o.id !== u.id);
+            for (let i = 0; i < BATTLES; i++) {
+                const mates = rng.shuffle(others).slice(0, 2);
+                const foes = rng.shuffle(others).slice(0, 3);
+                w += fight([u, ...mates].map(o => ({ unitId: o.id, star: 1 })), foes.map(o => ({ unitId: o.id, star: 1 })), LAYOUTS[i % LAYOUTS.length]);
+            }
+            rows.push({ id: u.id, cost, role: u.role, faction: u.faction, win: pct(w, BATTLES) });
+        }
+    }
+    if (JSON_OUT) return console.log(JSON.stringify(rows, null, 1));
+    for (let cost = 1; cost <= 5; cost++) {
+        console.log(`\n-- cost ${cost} (with two random teammates of the cost, vs three) --`);
+        for (const r of rows.filter(r => r.cost === cost).sort((a, b) => b.win - a.win)) {
+            const flag = Math.abs(r.win - 50) > 10 ? (r.win > 50 ? '  ▲ strong' : '  ▼ weak') : '';
+            console.log(`${r.id.padEnd(18)} ${r.role.padEnd(11)} ${String(r.win).padStart(3)}%${flag}`);
+        }
+    }
+}
+
 function starsMode() {
     const rows = [];
     for (const u of UNITS) {
@@ -125,6 +159,25 @@ function favouriteFaction(s) {
     return Object.entries(counts).sort((a, b) => b[1] - a[1])[0]?.[0] ?? null;
 }
 
+// Picks the offered item that suits its strongest unit, then hands out the inventory,
+// strongest units first, each item to a unit whose role it suits when one has room.
+function botItems(s) {
+    const strength = u => UNIT_BY_ID[u.unitId].cost * 3 ** (u.star - 1);
+    const ranked = () => [...s.board].sort((a, b) => strength(b) - strength(a));
+    if (s.itemOffer) {
+        const top = ranked()[0];
+        const role = top ? UNIT_BY_ID[top.unitId].role : null;
+        const i = s.itemOffer.choices.findIndex(id => ITEM_BY_ID[id].suits.includes(role));
+        chooseItem(s, Math.max(0, i));
+    }
+    for (let i = s.items.length - 1; i >= 0; i--) {
+        const id = s.items[i];
+        const room = ranked().filter(u => (u.items?.length ?? 0) < MAX_ITEMS_PER_UNIT && !u.items?.includes(id));
+        const to = room.find(u => ITEM_BY_ID[id].suits.includes(UNIT_BY_ID[u.unitId].role)) ?? room[0];
+        if (to) equipItem(s, i, to.uid);
+    }
+}
+
 function botShop(s) {
     // Level on a schedule, keep 10 gold for interest later on.
     const reserve = s.round >= 5 ? 10 : 0;
@@ -155,6 +208,7 @@ function botShop(s) {
     }
     // Swap weaker board units for stronger bench units, then fill.
     fillBoard(s);
+    if (s.itemOffer || s.items.length) botItems(s);
     const strength = u => UNIT_BY_ID[u.unitId].cost * 3 ** (u.star - 1);
     for (const b of s.bench.filter(Boolean).sort((a, z) => strength(z) - strength(a))) {
         const worst = [...s.board].sort((a, z) => strength(a) - strength(z))[0];
@@ -182,6 +236,7 @@ function gauntletMode() {
             if (out.over) break;
             startRound(s);
         }
+        botItems(s);
         const traits = activeTraits(s.board).filter(t => t.tier >= 0).map(t => `${t.trait.name}${t.count}`);
         results.push({ trophies: s.trophies, rounds: s.round, cleared: s.trophies >= TROPHIES_TO_WIN, lostAt, level: s.level, traits });
     }
@@ -196,6 +251,28 @@ function gauntletMode() {
     console.log('Lives lost by round:', Object.entries(lossRounds).sort((a, b) => a[0] - b[0]).map(([k, v]) => `r${k}:${v}`).join(' '));
 }
 
-const MODES = { units: unitsMode, stars: starsMode, traits: traitsMode, gauntlet: gauntletMode };
+// Each item on one copy of a unit it suits (two units a side, the same units), so 50% means
+// the item does nothing. Averaged over every cost-2/3 unit of a suited role.
+function itemsMode() {
+    const rows = [];
+    for (const it of ITEMS) {
+        const users = UNITS.filter(u => it.suits.includes(u.role) && u.cost >= 2 && u.cost <= 3);
+        let w = 0, n = 0;
+        for (const u of users) for (let i = 0; i < Math.max(1, Math.round(BATTLES / 2)); i++) {
+            const mine = [{ unitId: u.id, star: 1, items: [it.id] }, { unitId: u.id, star: 1 }];
+            const theirs = [{ unitId: u.id, star: 1 }, { unitId: u.id, star: 1 }];
+            w += fight(mine, theirs, LAYOUTS[(n++) % LAYOUTS.length]);
+        }
+        rows.push({ id: it.id, tier: it.tier, win: pct(w, n), n });
+    }
+    if (JSON_OUT) return console.log(JSON.stringify(rows, null, 1));
+    console.log('One item on one of two copies vs two bare copies (50% = no effect):');
+    for (const t of [1, 2]) {
+        console.log(`\n-- tier ${t} --`);
+        for (const r of rows.filter(r => r.tier === t).sort((a, b) => b.win - a.win)) console.log(`${r.id.padEnd(20)} ${String(r.win).padStart(3)}%  (${r.n} fights)`);
+    }
+}
+
+const MODES = { units: unitsMode, squads: squadsMode, stars: starsMode, traits: traitsMode, gauntlet: gauntletMode, items: itemsMode };
 if (MODES[MODE]) MODES[MODE]();
 else console.error(`Unknown mode ${MODE} (one of: ${Object.keys(MODES).join(', ')})`);

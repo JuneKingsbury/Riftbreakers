@@ -8,7 +8,8 @@ import { standZ, cellKey } from '../tactical/battle-map.js';
 import { viewState } from '../tactical/view-state.js';
 import { attachTouchGestures } from '../tactical/touch-gestures.js';
 import { Sound } from '../audio/sound.js';
-import { Modal, BTN, BTN_GOLD, esc } from '../run/ui-kit.js';
+import { Modal, BTN, BTN_GOLD, esc, drawSprites } from '../run/ui-kit.js';
+import { ITEM_BY_ID } from './data/items.js';
 import { UNIT_BY_ID } from './data/units.js';
 import { TRAITS } from './data/traits.js';
 import { PLAYER_ROWS, BENCH_SLOTS, ARENA_W, TROPHIES_TO_WIN, FIGHT_TIME_LIMIT_MS, sellValue } from './data/economy.js';
@@ -18,7 +19,7 @@ import { outcomeOf } from './sim.js';
 import { activeTraits } from './synergy.js';
 import * as S from './state.js';
 import { saveRun, clearRun, recordRun, loadSpeed, saveSpeed } from './save.js';
-import { ShopUI } from './shop-ui.js';
+import { ShopUI, itemBadge } from './shop-ui.js';
 import { isTouch } from '../ui/layout.js';
 
 const PAN_THRESHOLD = 5;
@@ -29,6 +30,7 @@ export class ShopScene {
         this._s = state;
         this._opts = opts;
         this._selected = null;     // uid
+        this._pickedItem = null;   // inventory index of an item waiting for a unit to go on
         this._views = new Map();   // uid → preview unit
     }
 
@@ -114,9 +116,12 @@ export class ShopScene {
             help: () => this._showHelp(),
             hoverShop: (i) => this._hoverShop(i),
             deselect: () => this._select(null),
+            item: (i) => this._itemClicked(i),
+            unequip: (slot) => this._unequip(slot),
         });
         this._attachInput();
         this._refresh();
+        if (s.itemOffer && s.phase !== 'over') this._showItemOffer();
     }
 
     // ---- Units on the board ----
@@ -164,7 +169,8 @@ export class ShopScene {
         if (this._selected != null && !S.findUnit(this._s, this._selected)) this._selected = null;
         this._syncUnits();
         this._highlight();
-        this._ui.update(this._s, { selectedUid: this._selected });
+        if (this._pickedItem != null && !this._s.items?.[this._pickedItem]) this._pickedItem = null;
+        this._ui.update(this._s, { selectedUid: this._selected, pickedItem: this._pickedItem });
         this._inspectSelected();
     }
 
@@ -210,6 +216,76 @@ export class ShopScene {
         }
         saveRun(this._s);
         this._refresh();
+    }
+
+    // ---- Items ----
+
+    // An inventory item clicked: onto the selected unit, or held until a unit is clicked.
+    _itemClicked(i) {
+        if (this._selected != null) { this._equip(i, this._selected); return; }
+        this._pickedItem = this._pickedItem === i ? null : i;
+        Sound.playSfx('click');
+        if (this._pickedItem != null) this._ui.toast(`Click a unit to give it the ${ITEM_BY_ID[this._s.items[i]].name}.`, 1600);
+        this._refresh();
+    }
+
+    _equip(i, uid) {
+        const r = S.equipItem(this._s, i, uid);
+        this._pickedItem = null;
+        if (!r.ok) { this._ui.toast(r.reason); Sound.playSfx('miss'); this._refresh(); return; }
+        Sound.playSfx('equip');
+        const at = S.findUnit(this._s, uid);
+        this._ui.toast(`${ITEM_BY_ID[r.item].name} → ${UNIT_BY_ID[at.unit.unitId].name}`, 1200);
+        // Show the unit that got it.
+        this._selected = uid;
+        saveRun(this._s);
+        this._refresh();
+    }
+
+    _unequip(slot) {
+        if (this._selected == null) return;
+        const r = S.unequipItem(this._s, this._selected, slot);
+        if (!r.ok) { this._ui.toast(r.reason); return; }
+        Sound.playSfx('click');
+        saveRun(this._s);
+        this._refresh();
+    }
+
+    // The item pick: a pop-up that has to be answered (the round can't be fought until it is).
+    _showItemOffer() {
+        const offer = this._s.itemOffer;
+        if (!offer) return;
+        this._modal ??= new Modal(300);
+        const major = offer.choices.some(id => ITEM_BY_ID[id].tier === 2);
+        const card = (id, i) => {
+            const it = ITEM_BY_ID[id];
+            const suits = it.suits.map(r => `<span style="color:${TRAITS[r].color};">${esc(TRAITS[r].name)}</span>`).join(', ');
+            return `<button data-pick="${i}" style="${BTN}flex:1;min-width:150px;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 8px;text-align:center;">
+                ${itemBadge(id, 32)}
+                <b style="color:#fff;font-size:13px;">${esc(it.name)}</b>
+                <span style="color:#ccd;font-size:11px;line-height:1.4;">${esc(it.desc)}</span>
+                <span style="color:#889;font-size:10px;">Good on: ${suits}</span>
+            </button>`;
+        };
+        const body = this._modal.show(`
+            <div style="text-align:center;">
+                <div style="color:#ffcc44;font-weight:bold;font-size:16px;margin-bottom:4px;">${major ? 'A Major Item!' : 'Choose an Item'}</div>
+                <div style="color:#99a;font-size:11px;margin-bottom:10px;">Pick one. Give it to a unit to make it stronger in every fight; you can move it later.</div>
+                <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center;">${offer.choices.map(card).join('')}</div>
+            </div>`, { width: 560, dismissible: false });
+        drawSprites(body, [], this._skin);
+        body.querySelectorAll('[data-pick]').forEach(btn => btn.addEventListener('click', () => {
+            const r = S.chooseItem(this._s, Number(btn.dataset.pick));
+            if (!r.ok) return;
+            this._modal.close();
+            Sound.playSfx('loot');
+            // Straight into "click a unit" mode, unless there's nobody to give it to.
+            const any = this._s.board.length || this._s.bench.some(Boolean);
+            this._pickedItem = any ? this._s.items.length - 1 : null;
+            this._ui.toast(any ? `Click a unit to give it the ${ITEM_BY_ID[r.item].name}.` : 'Item kept. Give it to a unit when you have one.', 2200);
+            saveRun(this._s);
+            this._refresh();
+        }));
     }
 
     _sellSelected() {
@@ -284,7 +360,7 @@ export class ShopScene {
         if (uid != null) { this._ui.showInspect(this._infoFor(uid)); return; }
         const opp = this._oppAt(tile);
         if (opp) {
-            const entry = { unitId: opp.arena.unitId, star: opp.arena.star, uid: `opp${opp.id}` };
+            const entry = { unitId: opp.arena.unitId, star: opp.arena.star, uid: `opp${opp.id}`, items: opp.arena.items };
             this._ui.showInspect({ entry, unit: opp, side: 'theirs' });
             return;
         }
@@ -385,6 +461,12 @@ export class ShopScene {
             const opp = this._oppAt(tile);
             if (opp) { this._hoverTile(tile); return; }
         }
+        if (this._pickedItem != null) {
+            if (uid != null) { this._equip(this._pickedItem, uid); return; }
+            this._pickedItem = null;
+            this._refresh();
+            return;
+        }
         if (this._selected != null) {
             if (uid === this._selected) { this._select(null); return; }
             if (this._targetFor(tile)) {
@@ -414,7 +496,7 @@ export class ShopScene {
         else if (k === 'r') this._act(S.reroll(this._s), 'reroll');
         else if (k === 'x') this._act(S.buyXp(this._s), 'xp');
         else if (k === 's') this._sellSelected();
-        else if (e.key === 'Escape') this._select(null);
+        else if (e.key === 'Escape') { this._pickedItem = null; this._select(null); }
         else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); this._fight(); }
         else if (/^[1-5]$/.test(e.key)) this._act(S.buy(this._s, Number(e.key) - 1), 'buy');
     }
@@ -429,7 +511,11 @@ export class ShopScene {
     _fight() {
         const s = this._s;
         const ok = S.canFight(s);
-        if (!ok.ok) { this._ui.toast(ok.reason); return; }
+        if (!ok.ok) {
+            this._ui.toast(ok.reason);
+            if (s.itemOffer) this._showItemOffer();
+            return;
+        }
         if (s.board.length < S.boardCap(s) && s.bench.some(Boolean)) {
             this._ui.toast('Tip: you have room on the board for more units.', 1500);
         }
@@ -485,8 +571,12 @@ export class ShopScene {
                 and a fight that runs out of time is a draw.<br><br>
                 <b>Gold</b>: income every round, +1 interest per 10 gold banked (up to 3), and a bonus for win or loss streaks.<br>
                 <b>Level</b>: buy XP to field more units and see rarer ones in the shop.<br>
-                <b>Stars</b>: three copies merge into a stronger unit (bench or board). Heroes also learn more skills.<br>
+                <b>Skills</b>: every unit has a basic attack and one skill. Basic attacks and hits taken fill its mana bar (blue);
+                when it's full the unit casts its skill. Mana items and traits make skills come sooner.<br>
+                <b>Stars</b>: three copies merge into a stronger unit (bench or board), with a stronger skill (rank II, then III).<br>
                 <b>Freeze</b> (❄) keeps a card through rerolls and into the next round.<br>
+                <b>Items</b>: every few rounds you pick one of three items. Give it to a unit (up to 3 each) by clicking the item, then the unit.
+                Take it off from the unit's panel. Selling or merging a unit returns its items. Opponents carry items too.<br>
                 <b>Traits</b>: distinct units of a faction or role switch on bonuses at 2, 4 (and 6).
             </div>
             <div style="color:#fc8;font-size:10px;text-transform:uppercase;margin-bottom:6px;">Traits</div>

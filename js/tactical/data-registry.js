@@ -70,11 +70,13 @@ export function isUpgradeable(key) {
 //   {duration}  the status the ability inflicts lasts this many turns (statusDuration)
 //   {turns}     the same, with its unit: "1 turn", "3 turns"
 //   {buff:stat} the size of its buff or debuff to that stat, without the sign
+//   {mpGain}    the MP it gives (mpGain)
 // The template is kept as descTemplate; desc is always the filled-in text.
 function fillDesc(template, ab) {
     if (!template || !template.includes('{')) return template;
     return template
         .replace(/\{duration\}/g, () => String(ab.statusDuration ?? '?'))
+        .replace(/\{mpGain\}/g, () => String(ab.mpGain ?? '?'))
         .replace(/\{turns\}/g, () => (ab.statusDuration == null ? '?' : `${ab.statusDuration} turn${ab.statusDuration === 1 ? '' : 's'}`))
         .replace(/\{buff:(\w+)\}/g, (_, stat) => {
             const b = (ab.buffs || []).find(x => x.stat === stat);
@@ -98,6 +100,7 @@ function rankedEntry(ab, rank) {
     // Rank III makes the status last a turn longer, except Doom, where longer would be worse.
     if (ab.applyStatus && ab.statusDuration && rank === MAX_RANK && ab.applyStatus !== 'doom') out.statusDuration = ab.statusDuration + 1;
     if (ab.buffs) out.buffs = ab.buffs.map(b => ({ ...b, value: Math.round(b.value * (1 + 0.25 * step)) || b.value }));
+    if (ab.mpGain) out.mpGain = Math.round(ab.mpGain * (1 + 0.2 * step));
     if (ab.descTemplate) out.desc = fillDesc(ab.descTemplate, out);
     return out;
 }
@@ -105,6 +108,26 @@ function rankedEntry(ab, rank) {
 for (const [key, ab] of Object.entries({ ...ABILITIES })) {
     if (!isUpgradeable(key)) continue;
     for (let r = 2; r <= MAX_RANK; r++) ABILITIES[rankedKey(key, r)] = rankedEntry(ab, r);
+}
+
+/**
+ * Adds abilities defined outside js/content, for side modes (the Rift Arena) that keep their
+ * own content. Each entry may `extends` an existing ability or template; actions and reactions
+ * get ranks II and III like the rest. Keys must be new: an existing key is left alone, so
+ * calling this twice is harmless.
+ */
+export function registerAbilities(table) {
+    for (const [key, entry] of Object.entries(table)) {
+        if (ABILITIES[key]) continue;
+        const { extends: parentKey, ...rest } = entry;
+        const parent = parentKey ? (ABILITIES[parentKey] ?? ABILITY_TEMPLATES[parentKey]) : {};
+        if (!parent) throw new Error(`registerAbilities: ${key} extends unknown "${parentKey}"`);
+        const ab = { ...parent, ...rest };
+        if (rest.desc) delete ab.descTemplate;
+        if (ab.desc?.includes('{')) { ab.descTemplate = ab.desc; ab.desc = fillDesc(ab.descTemplate, ab); }
+        ABILITIES[key] = ab;
+        if (isUpgradeable(key)) for (let r = 2; r <= MAX_RANK; r++) ABILITIES[rankedKey(key, r)] = rankedEntry(ab, r);
+    }
 }
 
 const statLabel = (k) => STATS[k]?.long ?? k;

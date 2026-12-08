@@ -12,6 +12,9 @@
 //   passives    passive ability keys (support and reaction passives, as relics grant)
 //   triggers    unit triggers (tactical/triggers.js): kill, allyDown, enemyDown, hpBelow
 //   ct          head start on the turn gauge
+//   mana        mana at the start of the fight (statMods.mpRegen: mana each turn)
+
+import './abilities.js';   // registers the arena_ passives used below
 
 export const FACTIONS = {
     kingdom: {
@@ -20,8 +23,8 @@ export const FACTIONS = {
         breakpoints: [
             { count: 2, text: 'Kingdom units start with Protect (3 turns).',
               own: { statuses: [{ status: 'protect', duration: 3 }] } },
-            { count: 4, text: 'Kingdom units start with Protect (6 turns) and gain +4 DEF and MDF and +2 ATK.',
-              own: { statuses: [{ status: 'protect', duration: 6 }], statMods: { def: 4, mdf: 4, atk: 2 } } },
+            { count: 4, text: 'Kingdom units start with Protect (5 turns) and gain +3 DEF and MDF and +2 ATK.',
+              own: { statuses: [{ status: 'protect', duration: 5 }], statMods: { def: 3, mdf: 3, atk: 2 } } },
             { count: 6, text: 'Every ally starts with Protect (4 turns). Kingdom units gain +5 DEF and MDF.',
               own: { statMods: { def: 5, mdf: 5 } }, team: { statuses: [{ status: 'protect', duration: 4 }] } },
         ],
@@ -45,10 +48,10 @@ export const FACTIONS = {
         breakpoints: [
             { count: 2, text: 'Wildwood units start with Regen (3 turns).',
               own: { statuses: [{ status: 'regen', duration: 3 }] } },
-            { count: 4, text: 'Wildwood units start with Regen (4 turns) and heal 4 HP every turn (Spore Aura).',
-              own: { statuses: [{ status: 'regen', duration: 4 }], passives: ['enemy_spore_aura'] } },
+            { count: 4, text: 'Wildwood units gain +15% max HP, start with Regen (5 turns) and heal 4 HP every turn (Spore Aura).',
+              own: { statPct: { maxHp: 0.15 }, statuses: [{ status: 'regen', duration: 5 }], passives: ['arena_spore_aura'] } },
             { count: 6, text: 'Every ally starts with Regen (4 turns). Wildwood units heal each turn and return 25% of melee damage (Bramble Crown).',
-              own: { passives: ['enemy_spore_aura', 'relic_thorns'] }, team: { statuses: [{ status: 'regen', duration: 4 }] } },
+              own: { passives: ['arena_spore_aura', 'relic_thorns'] }, team: { statuses: [{ status: 'regen', duration: 4 }] } },
         ],
     },
     crystal: {
@@ -140,16 +143,16 @@ export const ROLES = {
         name: 'Arcanist', color: '#66aaff', desc: 'Spellcasters fed by fallen foes.',
         breakpoints: [
             { count: 2, text: 'Arcanists gain +4 MAT.', own: { statMods: { mat: 4 } } },
-            { count: 4, text: 'Arcanists gain +8 MAT and +3 MP each turn, and recover 10 MP when a foe falls.',
+            { count: 4, text: 'Arcanists gain +8 MAT and +3 mana each turn, and 10 mana when a foe falls.',
               own: { statMods: { mat: 8, mpRegen: 3 }, triggers: [{ on: 'enemyDown', mp: 10 }] } },
         ],
     },
     mystic: {
-        name: 'Mystic', color: '#cc99ff', desc: 'Healers and protectors.',
+        name: 'Mystic', color: '#cc99ff', desc: 'Healers and protectors who quicken their allies\' spells.',
         breakpoints: [
-            { count: 2, text: 'Every ally starts with Regen (2 turns).', team: { statuses: [{ status: 'regen', duration: 2 }] } },
-            { count: 4, text: 'Every ally starts with Regen (4 turns). Mystics are immune to Silence, Sleep and Charm.',
-              own: { passives: ['enemy_unhushed'] }, team: { statuses: [{ status: 'regen', duration: 4 }] } },
+            { count: 2, text: 'Every ally starts with Regen (2 turns) and 10 mana.', team: { statuses: [{ status: 'regen', duration: 2 }], mana: 10 } },
+            { count: 4, text: 'Every ally starts with Regen (4 turns) and 10 mana, and gains 2 mana each turn. Mystics are immune to Silence, Sleep and Charm.',
+              own: { passives: ['enemy_unhushed'] }, team: { statuses: [{ status: 'regen', duration: 4 }], mana: 10, statMods: { mpRegen: 2 } } },
         ],
     },
 };

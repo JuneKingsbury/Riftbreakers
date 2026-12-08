@@ -84,6 +84,8 @@ export class TacticalBattle {
         const inert = u => !!JOB_STATS[u.job]?.inert;
         const dt = result.targetHpChange ?? 0, ds = result.sourceHpChange ?? 0;
         if (dt < 0) {
+            // Mana units (the Rift Arena) charge up when they're hurt.
+            if (target.mana?.perHit && target.hp > 0) target.mp = Math.min(target.maxMp, target.mp + target.mana.perHit);
             this.stats.damage(source, target, -dt, abKey);
             this.stats.hit(source, target, -dt, abKey, { fromAbove: (source.z ?? 0) > (target.z ?? 0) });
             if (target.hp === 0) this.stats.knockout(source, target, abKey, { inert: inert(target) });

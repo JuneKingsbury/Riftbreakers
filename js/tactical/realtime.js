@@ -49,7 +49,9 @@ export class RealtimeBattle {
         this._busyUntil = new Map();     // unit id → battle time
         this._pending = [];              // { unit, intent, at }: actions waiting for the walk
         this.turnsTaken = 0;
-        for (const u of battle.units) u.ct = CT_READY;
+        // Everyone starts ready; a unit's ctHeadStart (side modes: the Rift Arena's traits and
+        // items) puts it ahead, up to the cap. A head start set any other way would be lost here.
+        for (const u of battle.units) u.ct = Math.min(CT_CAP, CT_READY + (u.ctHeadStart ?? 0));
         // A shoved unit is busy while it slides (forced-move.js); anything it planned is
         // re-checked from where it lands (see _act).
         battle.onForcedMove = (unit, ms) => {

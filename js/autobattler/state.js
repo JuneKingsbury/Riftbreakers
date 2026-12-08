@@ -11,6 +11,9 @@ import {
 import { freshPool, rollShop, returnToPool } from './shop.js';
 import { mergeAll, completesMerge } from './merge.js';
 import { generateOpponent } from './opponent.js';
+import { isItemRound, rollItemOffer, gearOpponent, knownItems } from './items.js';
+import { ITEM_BY_ID } from './data/items.js';
+import { MAX_ITEMS_PER_UNIT } from './data/economy.js';
 
 export const STATE_VERSION = 1;
 
@@ -31,6 +34,8 @@ export function newRun(seed = Date.now(), { difficulty = 'normal' } = {}) {
         shop: Array(SHOP_SLOTS).fill(null), pool: freshPool(),
         board: [], bench: Array(BENCH_SLOTS).fill(null),
         opponent: null, history: [], difficulty, income: null,
+        // Items: unequipped ones (ids), and the pick waiting to be made ({ round, choices }).
+        items: [], itemOffer: null,
     };
     startRound(s);
     return s;
@@ -85,6 +90,8 @@ export function startRound(s) {
     withRng(s, rng => {
         s.shop = rollShop(rng, s.level, s.pool, s.shop, SHOP_SLOTS);
         s.opponent = generateOpponent(rng, s.round, s.difficulty);
+        gearOpponent(rng, s.opponent.board, s.round);
+        if (isItemRound(s.round)) s.itemOffer = { round: s.round, choices: rollItemOffer(rng, s.round) };
     });
     return { ok: true };
 }
@@ -156,7 +163,10 @@ export function sell(s, uid) {
     else s.bench[at.i] = null;
     s.gold += gold;
     returnToPool(s.pool, at.unit.unitId, 3 ** (at.unit.star - 1));
-    return { ok: true, gold };
+    // Its items go back to the inventory.
+    const items = at.unit.items ?? [];
+    s.items = [...(s.items ?? []), ...items];
+    return { ok: true, gold, items };
 }
 
 export function isPlayerTile(x, y) {
@@ -185,12 +195,12 @@ export function move(s, uid, target) {
         if (other) {
             // Swap: the board unit goes to this bench slot.
             s.board.splice(s.board.indexOf(other), 1);
-            s.bench[at.i] = { uid: other.uid, unitId: other.unitId, star: other.star };
+            s.bench[at.i] = benchEntry(other);
         } else {
             if (s.board.length >= boardCap(s)) return { ok: false, reason: `Board is full (${boardCap(s)} units at level ${s.level}).` };
             s.bench[at.i] = null;
         }
-        s.board.push({ uid: u.uid, unitId: u.unitId, star: u.star, x, y });
+        s.board.push({ ...benchEntry(u), x, y });
         return { ok: true };
     }
     if (target.bench != null) {
@@ -203,11 +213,58 @@ export function move(s, uid, target) {
             return { ok: true };
         }
         s.board.splice(s.board.indexOf(u), 1);
-        s.bench[i] = { uid: u.uid, unitId: u.unitId, star: u.star };
+        s.bench[i] = benchEntry(u);
         if (other) s.board.push({ ...other, x: u.x, y: u.y });
         return { ok: true };
     }
     return { ok: false, reason: 'Nowhere to go.' };
+}
+
+// A unit as it sits on the bench: no tile.
+function benchEntry(u) {
+    const e = { uid: u.uid, unitId: u.unitId, star: u.star };
+    if (u.items?.length) e.items = [...u.items];
+    return e;
+}
+
+// ---- Items ----
+
+/** Takes one of the waiting item pick's choices into the inventory. */
+export function chooseItem(s, index) {
+    const offer = s.itemOffer;
+    if (!offer) return { ok: false, reason: 'No item to pick.' };
+    const id = offer.choices[index];
+    if (!ITEM_BY_ID[id]) return { ok: false, reason: 'No such choice.' };
+    (s.items ??= []).push(id);
+    s.itemOffer = null;
+    return { ok: true, item: id };
+}
+
+/** Equips inventory item `index` on unit `uid` (board or bench). */
+export function equipItem(s, index, uid) {
+    if (s.phase !== 'shop') return { ok: false, reason: 'Not in the shop.' };
+    const id = s.items?.[index];
+    if (!id) return { ok: false, reason: 'No such item.' };
+    const at = findUnit(s, uid);
+    if (!at) return { ok: false, reason: 'No such unit.' };
+    const items = (at.unit.items ??= []);
+    if (items.length >= MAX_ITEMS_PER_UNIT) return { ok: false, reason: `A unit holds at most ${MAX_ITEMS_PER_UNIT} items.` };
+    if (items.includes(id)) return { ok: false, reason: 'It already has one of those.' };
+    items.push(id);
+    s.items.splice(index, 1);
+    return { ok: true, item: id };
+}
+
+/** Takes item `slot` off unit `uid`, back into the inventory. */
+export function unequipItem(s, uid, slot) {
+    if (s.phase !== 'shop') return { ok: false, reason: 'Not in the shop.' };
+    const at = findUnit(s, uid);
+    const id = at?.unit.items?.[slot];
+    if (!id) return { ok: false, reason: 'No such item.' };
+    at.unit.items.splice(slot, 1);
+    if (!at.unit.items.length) delete at.unit.items;
+    (s.items ??= []).push(id);
+    return { ok: true, item: id };
 }
 
 /** Units on the bench that would fit on the board, placed on free tiles (front rows first). */
@@ -238,6 +295,7 @@ function freeTile(s, role) {
 export function canFight(s) {
     if (s.phase !== 'shop') return { ok: false, reason: 'Not in the shop.' };
     if (!s.board.length) return { ok: false, reason: 'Put at least one unit on the board.' };
+    if (s.itemOffer) return { ok: false, reason: 'Pick an item first.' };
     return { ok: true };
 }
 
@@ -274,6 +332,14 @@ export function deserialize(text) {
         s.board = s.board.filter(u => UNIT_BY_ID[u.unitId]);
         s.bench = s.bench.map(u => (u && UNIT_BY_ID[u.unitId] ? u : null));
         s.shop = s.shop.map(c => (c && UNIT_BY_ID[c.unitId] ? c : null));
+        // Items came later: older saves have none; drop any the game no longer has.
+        s.items = knownItems(s.items);
+        s.itemOffer ??= null;
+        if (s.itemOffer) s.itemOffer.choices = knownItems(s.itemOffer.choices);
+        if (s.itemOffer && !s.itemOffer.choices.length) s.itemOffer = null;
+        for (const u of [...s.board, ...s.bench.filter(Boolean), ...(s.opponent?.board ?? [])]) {
+            if (u.items) u.items = knownItems(u.items);
+        }
         if (s.opponent) s.opponent.board = s.opponent.board.filter(u => UNIT_BY_ID[u.unitId]);
         return s;
     } catch {

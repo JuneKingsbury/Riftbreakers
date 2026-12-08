@@ -11,6 +11,7 @@ import { moveEntity, moveEntityAlongPath } from '../../systems/movement-lerp.js'
 import { planEnemyTurn } from '../enemy-ai.js';
 import { runScript } from './script-runtime.js';
 import * as Q from './queries.js';
+import { planManaTurn, afterManaAction } from './mana-turn.js';
 
 // CT cost of a turn, matching the manual game and the enemy AI:
 // moving costs 20, an action costs at least 80 (more if the ability's own
@@ -106,6 +107,7 @@ export function finishIntent(unit, intent, battle, onAbility) {
             faceToward(unit, act.x, act.y);
             if (onAbility && !(ab.chargeTime > 0)) animMs = onAbility(unit, act.x, act.y, act.ability) || 0;
             battle.applyEnemyAbility(unit, act.ability, act.x, act.y, act.z);
+            if (unit.mana) afterManaAction(unit, act.ability);
             unit._lastTargetId = act.targetId;
             acted = true;
         } else {
@@ -141,6 +143,8 @@ export function executeIntent(unit, intent, battle, onAbility) {
 export function planTurn(unit, battle) {
     // Mirror Image's copies never act.
     if (JOB_STATS[unit.job]?.inert) return { move: null, pivot: null, trace: [], act: { kind: 'wait' } };
+    // Mana units (the Rift Arena): a basic attack, and their one skill whenever MP is full.
+    if (unit.mana) return planManaTurn(unit, battle);
     const useScript = unit.script && !unit.status.includes('charm');
     if (!useScript) return planEnemyTurn(unit, battle);
     const intent = runScript(unit.script, unit, battle.livingUnits, battle.map);
