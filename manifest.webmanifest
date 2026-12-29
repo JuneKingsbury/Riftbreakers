@@ -1,0 +1,15 @@
+{
+  "name": "Riftbreakers",
+  "short_name": "Riftbreakers",
+  "description": "A tactics roguelike set in the world of Rifthold.",
+  "start_url": "/Riftbreakers/",
+  "scope": "/Riftbreakers/",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#1a1a2e",
+  "theme_color": "#1a1a2e",
+  "icons": [
+    { "src": "icons/icon-256.png", "sizes": "256x256", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
